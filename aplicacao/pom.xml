@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>br.ueg</groupId>
+        <artifactId>plataforma-eventos</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>aplicacao</artifactId>
+
+    <!--
+        Casos de uso e portas. Coordena o dominio e define os contratos de entrada
+        e saida (item 8.1.2). Nao conhece HTTP, banco, tela nem framework.
+    -->
+    <dependencies>
+        <dependency>
+            <groupId>br.ueg</groupId>
+            <artifactId>dominio</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!--
+                Publica os testes deste modulo como artefato.
+
+                E isto que permite ao adaptador JDBC, em `infraestrutura`, ESTENDER o
+                ContratoDeRepositorioTest em vez de copia-lo. Um contrato copiado nao e
+                contrato: as duas copias divergem na primeira vez que alguem corrige uma
+                so. Aqui existe um arquivo, e as duas implementacoes passam por ele.
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.4.2</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>test-jar</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

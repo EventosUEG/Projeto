@@ -1,0 +1,10 @@
+**/target/
+.git/
+.idea/
+.vscode/
+docs/
+deploy/
+*.png
+*.docx
+OqueNaoVaiSerCompartilhadoComAEquipe/
+.superpowers/

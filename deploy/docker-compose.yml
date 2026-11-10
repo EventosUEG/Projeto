@@ -1,0 +1,63 @@
+# Sobe tudo: MariaDB + API + site (Caddy com HTTPS).
+#   cd deploy
+#   cp .env.exemplo .env   # e edite as senhas e o DOMINIO
+#   docker compose up -d --build
+#
+# Somente as portas 80 e 443 (Caddy) ficam abertas. O MariaDB e a API so sao
+# alcancaveis pela rede interna do Docker.
+
+services:
+  banco:
+    image: mariadb:11
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${BANCO_SENHA_ROOT:?defina BANCO_SENHA_ROOT no .env}
+      MARIADB_DATABASE: plataforma_eventos
+      MARIADB_USER: eventos
+      MARIADB_PASSWORD: ${BANCO_SENHA:?defina BANCO_SENHA no .env}
+    volumes:
+      - dados-banco:/var/lib/mysql
+      # Rodam UMA vez, so quando o volume esta vazio (primeira subida), em ordem alfabetica.
+      - ../banco/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ../banco/dados-demonstracao.sql:/docker-entrypoint-initdb.d/02-dados-demonstracao.sql:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/api.Dockerfile
+    restart: unless-stopped
+    environment:
+      BANCO_SERVIDOR: banco:3306
+      BANCO_NOME: plataforma_eventos
+      BANCO_USUARIO: eventos
+      BANCO_SENHA: ${BANCO_SENHA}
+      API_PORTA: "7070"
+    depends_on:
+      banco:
+        condition: service_healthy
+
+  site:
+    build:
+      context: ..
+      dockerfile: deploy/site.Dockerfile
+    restart: unless-stopped
+    environment:
+      DOMINIO: ${DOMINIO:-:80}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy-dados:/data
+      - caddy-config:/config
+    depends_on:
+      - api
+
+volumes:
+  dados-banco:
+  caddy-dados:
+  caddy-config:

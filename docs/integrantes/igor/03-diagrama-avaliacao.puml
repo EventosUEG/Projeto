@@ -1,0 +1,261 @@
+@startuml
+' Diagrama de classes do subdominio de Avaliacao (parte do Igor).
+' Substitui a classe anemica "Avaliacao" do diagrama 003 da equipe.
+'
+' Para gerar a imagem:
+'   - https://www.plantuml.com/plantuml  (colar o conteudo)
+'   - ou VS Code + extensao PlantUML (Alt+D para pre-visualizar)
+
+title Subdominio de Avaliacao — RF-24 a RF-28
+
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+
+' ====================================================================
+' FRONTEIRA — a unica dependencia externa do subdominio
+' ====================================================================
+
+package "dominio.programacao (Israell)" <<Frame>> {
+  interface AtividadeAvaliavel <<porta>> {
+    + id(): IdAtividade
+    + titulo(): String
+    + estaInscrito(IdUsuario): boolean
+    + temPresencaValidada(IdUsuario): boolean
+  }
+  note bottom of AtividadeAvaliavel
+    O contrato e publicado pelo pacote
+    programacao, do Israell, e e a unica
+    dependencia externa deste subdominio.
+    Inversao de dependencia (ROO-07/08).
+
+    Atividade NAO o implementa: estaInscrito
+    e temPresencaValidada dependem da
+    inscricao e da frequencia, que sao da
+    Rebeca. Quem implementa e um adaptador
+    que compoe os tres dominios.
+  end note
+
+  class Atividade {
+  }
+  class "avaliacao.AtividadeIntegrada" as AtividadeIntegrada <<adaptador de teste>> {
+  }
+  AtividadeIntegrada ..|> AtividadeAvaliavel
+  AtividadeIntegrada ..> Atividade : id() e titulo() >
+}
+
+' ====================================================================
+' RAIZ DO SUBDOMINIO
+' ====================================================================
+
+package "dominio.avaliacao (Igor)" <<Frame>> {
+
+  class Questionario <<raiz>> {
+    - titulo: String
+    - instrucoes: String
+    --
+    + adicionarPergunta(Pergunta)
+    + verificarElegibilidade(IdUsuario, LocalDateTime): ResultadoDeElegibilidade
+    + responder(IdUsuario, List<RespostaInformada>, LocalDateTime): Avaliacao
+    + consolidar(): ResultadoConsolidado
+    + submissaoValidaDe(IdUsuario): Optional<Avaliacao>
+    + historicoDeSubmissoes(): List<Avaliacao>
+  }
+
+  abstract class Pergunta {
+    - enunciado: String
+    - obrigatoria: boolean
+    --
+    + <b>final</b> validar(String)
+    # {abstract} validarConteudo(String)
+    + {abstract} descricaoDoFormato(): String
+    + {abstract} formaDeResposta(): FormaDeResposta
+    + {abstract} consolidar(List<RespostaConsolidavel>): ResumoDaPergunta
+  }
+  note right of Pergunta
+    Template Method:
+    validar() e final e trata
+    nulo + obrigatoriedade;
+    so o passo variavel e
+    abstrato (ROO-05/10).
+  end note
+
+  class PerguntaTexto {
+    - tamanhoMaximo: int
+  }
+  class PerguntaEscolhaUnica {
+    - opcoes: List<Opcao>
+  }
+  class PerguntaEscala {
+    - escala: EscalaNumerica
+  }
+
+  class SubmissaoReconstituida <<valor>> {
+    - autorId: IdUsuario
+    - situacao: SituacaoDaAvaliacao
+    - dataHora: LocalDateTime
+  }
+  class Avaliacao <<submissao>> {
+    - dataHoraSubmissao: LocalDateTime
+    - situacao: SituacaoDaAvaliacao
+    - politicaVigente: PoliticaDeIdentificacao
+    --
+    + autorApresentavel(): String
+    + valida(): boolean
+    ~ autor(): IdUsuario
+    ~ marcarComoSubstituida()
+  }
+  note left of Avaliacao
+    Construtor com visibilidade
+    de pacote: so o Questionario
+    cria (Factory Method).
+    A politica e congelada no
+    envio (RN-15 + RN-17).
+  end note
+
+  class Resposta {
+    - conteudo: String
+    --
+    + preenchida(): boolean
+  }
+
+  ' ---------------- Objetos de valor (ROO-03) ----------------
+  class JanelaDeRespostas <<VO>> {
+    - inicio: LocalDateTime
+    - fim: LocalDateTime
+    + contem(LocalDateTime): boolean
+  }
+  class EscalaNumerica <<VO>> {
+    - minimo: int
+    - maximo: int
+    + contem(int): boolean
+  }
+  class Opcao <<VO>> {
+    - rotulo: String
+    + correspondeA(String): boolean
+  }
+  class IdUsuario <<VO>> {
+    - valor: String
+  }
+  ' RF-25: cada tipo diz como quer ser exibido. O enum nomeia na fronteira; a
+  ' hierarquia continua sendo quem se comporta -- nenhum if por tipo em lugar nenhum.
+  class FormaDeResposta <<VO>> {
+    - tipo: TipoDePergunta
+    - opcoes: List<String>
+    - minimo: Integer
+    - maximo: Integer
+    - tamanhoMaximo: Integer
+  }
+  enum TipoDePergunta {
+    TEXTO
+    ESCOLHA_UNICA
+    ESCALA
+  }
+  class RespostaConsolidavel <<VO>> {
+    - autorApresentavel: String
+    - conteudo: String
+  }
+
+  ' ---------------- Politicas (Strategy) ----------------
+  enum PoliticaDeIdentificacao <<strategy>> {
+    IDENTIFICADA
+    ANONIMA
+    --
+    + {abstract} apresentarAutor(IdUsuario): String
+  }
+  enum PoliticaDeEdicao <<strategy>> {
+    BLOQUEIA_NOVA_TENTATIVA
+    SUBSTITUI_ANTERIOR
+    --
+    + {abstract} permiteSubstituicao(): boolean
+    ~ {abstract} aplicarSobre(Avaliacao)
+  }
+  enum SituacaoDaAvaliacao {
+    VALIDA
+    SUBSTITUIDA
+  }
+
+  ' ---------------- Elegibilidade (ROO-11) ----------------
+  class ResultadoDeElegibilidade {
+    + elegivel(): boolean
+    + motivo(): Optional<MotivoDeInelegibilidade>
+  }
+  enum MotivoDeInelegibilidade {
+    NAO_INSCRITO
+    SEM_PRESENCA_VALIDADA
+    FORA_DA_JANELA_DE_RESPOSTAS
+    JA_RESPONDIDO
+    --
+    + explicacao(): String
+  }
+
+  ' ---------------- Consolidacao (RF-28) ----------------
+  abstract class ResumoDaPergunta {
+    - enunciado: String
+    - totalDeRespostas: int
+    + {abstract} linhas(): List<String>
+  }
+  class ResumoDeTexto
+  class ResumoDeEscolhaUnica
+  class ResumoDeEscala
+  class ResultadoConsolidado
+
+  ' ---------------- Erros do dominio (ROO-11) ----------------
+  class ParticipanteInelegivel <<erro>>
+  class RespostaInvalida <<erro>>
+  class SubmissaoInvalida <<erro>>
+  class QuestionarioBloqueado <<erro>>
+}
+
+' ====================================================================
+' RELACIONAMENTOS
+' ====================================================================
+
+Questionario "1" *-- "1..*" Pergunta : compoe, na ordem >
+Questionario "1" *-- "0..*" Avaliacao : recebe >
+Questionario "1" --> "1" AtividadeAvaliavel : avalia >
+Questionario "1" --> "1" JanelaDeRespostas
+Questionario "1" --> "1" PoliticaDeIdentificacao
+Questionario "1" --> "1" PoliticaDeEdicao
+
+Pergunta <|-- PerguntaTexto
+Pergunta <|-- PerguntaEscolhaUnica
+Pergunta <|-- PerguntaEscala
+
+PerguntaEscolhaUnica "1" *-- "2..*" Opcao
+PerguntaEscala "1" --> "1" EscalaNumerica
+
+Avaliacao "1" *-- "1..*" Resposta : compoe >
+Avaliacao "1" --> "1" IdUsuario : autor (pacote) >
+Avaliacao "1" --> "1" SituacaoDaAvaliacao
+Avaliacao "1" --> "1" PoliticaDeIdentificacao : congelada >
+
+Resposta "1" --> "1" Pergunta : validada por >
+
+Pergunta ..> ResumoDaPergunta : produz >
+ResumoDaPergunta <|-- ResumoDeTexto
+ResumoDaPergunta <|-- ResumoDeEscolhaUnica
+ResumoDaPergunta <|-- ResumoDeEscala
+ResultadoConsolidado "1" *-- "0..*" ResumoDaPergunta
+Questionario ..> ResultadoConsolidado : consolidar() >
+Pergunta ..> RespostaConsolidavel : recebe >
+Pergunta ..> FormaDeResposta : descreve-se como >
+FormaDeResposta "1" --> "1" TipoDePergunta
+
+Questionario ..> ResultadoDeElegibilidade : verificarElegibilidade() >
+ResultadoDeElegibilidade "1" --> "0..1" MotivoDeInelegibilidade
+ParticipanteInelegivel "1" --> "1" MotivoDeInelegibilidade : carrega >
+
+Questionario ..> ParticipanteInelegivel : <<throws>>
+Questionario ..> QuestionarioBloqueado : <<throws>>
+Pergunta ..> RespostaInvalida : <<throws>>
+Avaliacao ..> SubmissaoInvalida : <<throws>>
+
+legend right
+  <b>Fronteira do subdominio</b>
+  Uma unica dependencia externa: AtividadeAvaliavel.
+  Sem acoplamento com Inscricao, Presenca, Evento
+  ou Usuario.
+endlegend
+
+@enduml

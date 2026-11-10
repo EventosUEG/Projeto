@@ -1,0 +1,279 @@
+@startuml
+' Diagrama de classes dos pacotes usuario e evento (parte do Augusto).
+'
+' Para gerar a imagem:
+'   java -jar plantuml.jar "03-diagrama-usuario-evento.puml"
+'   ou https://www.plantuml.com/plantuml
+'   ou VS Code + extensao PlantUML (Alt+D para pre-visualizar)
+
+title Usuario, acesso e ciclo de vida do evento — RF-01 a RF-04 e RF-10
+
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam nodesep 30
+skinparam ranksep 45
+
+' ====================================================================
+' TIPOS COMPARTILHADOS — publicados para toda a equipe
+' ====================================================================
+
+package "dominio.comum (compartilhado)" <<Frame>> {
+
+  class IdUsuario <<valor>> {
+    - valor: UUID
+  }
+
+  class IdEvento <<valor>> {
+    - valor: UUID
+  }
+
+  class ErroDeDominio <<excecao>> {
+    + ErroDeDominio(mensagem: String)
+  }
+
+  class ValorInvalido <<excecao>> {
+  }
+
+  ErroDeDominio <|-- ValorInvalido
+}
+
+' ====================================================================
+' IDENTIDADE E AUTORIZACAO
+' ====================================================================
+
+package "dominio.usuario (Augusto)" <<Frame>> {
+
+  abstract class Usuario <<sealed>> {
+    - id: IdUsuario
+    - nome: NomeDePessoa
+    - email: Email
+    --
+    + id(): IdUsuario
+    + nome(): NomeDePessoa
+    + email(): Email
+    + atualizarDados(nome: NomeDePessoa, email: Email): void
+    + {abstract} perfil(): Perfil
+    + {abstract} podeExecutar(operacao: OperacaoProtegida): boolean
+    # exigirOperacao(operacao: OperacaoProtegida): OperacaoProtegida
+  }
+
+  note right of Usuario
+    sealed: existem exatamente tres perfis.
+    Sem setter de id nem de perfil;
+    atualizarDados e a unica mutacao (RF-03).
+  end note
+
+  class Participante <<final>> {
+    + perfil(): Perfil
+    + podeExecutar(operacao: OperacaoProtegida): boolean
+  }
+
+  class Organizador <<final>> {
+    + perfil(): Perfil
+    + podeExecutar(operacao: OperacaoProtegida): boolean
+  }
+
+  class Administrador <<final>> {
+    + perfil(): Perfil
+    + podeExecutar(operacao: OperacaoProtegida): boolean
+  }
+
+  enum Perfil {
+    PARTICIPANTE
+    ORGANIZADOR
+    ADMINISTRADOR
+  }
+
+  enum OperacaoProtegida {
+    GERENCIAR_EVENTO
+    ENCERRAR_EVENTO
+    GERENCIAR_USUARIOS
+    CONSULTAR_TODOS_OS_EVENTOS
+    ALTERAR_QUALQUER_EVENTO
+    REGISTRAR_FREQUENCIA
+  }
+
+  note bottom of OperacaoProtegida
+    O switch de Organizador e exaustivo:
+    acrescentar uma constante aqui obriga
+    uma decisao explicita la (RF-02, RN-18).
+    Foi o que aconteceu ao criar
+    REGISTRAR_FREQUENCIA: a compilacao
+    quebrou ate a decisao ser tomada.
+    A camada de aplicacao usa essa operacao
+    para preencher AutorizacaoDeFrequencia
+    (RF-22).
+  end note
+
+  class NomeDePessoa <<valor>> {
+    - valor: String
+  }
+
+  class Email <<valor>> {
+    - valor: String
+  }
+
+  note bottom of Email
+    Normaliza para minusculas e remove
+    espacos no construtor: e-mails iguais
+    sao a mesma conta (RN-01).
+  end note
+
+  class Credencial <<raiz>> {
+    - usuarioId: IdUsuario
+    - senha: SenhaProtegida
+    - atualizadaEm: Instant
+    + trocarSenha(nova: SenhaProtegida, momento: Instant): void
+    + confere(candidata: SenhaProtegida): boolean
+  }
+  class SenhaProtegida <<valor>> {
+    - algoritmo: String
+    - valor: String
+  }
+  Usuario <|-- Participante
+  Usuario <|-- Organizador
+  Usuario <|-- Administrador
+
+  Usuario "1" *-- "1" NomeDePessoa
+  Usuario "1" *-- "1" Email
+  Usuario "1" o-- "1" IdUsuario
+  Usuario ..> Perfil : perfil() >
+  Usuario ..> OperacaoProtegida : podeExecutar() >
+
+  NomeDePessoa ..> ValorInvalido : <<throws>>
+  Email ..> ValorInvalido : <<throws>>
+}
+
+' ====================================================================
+' CICLO DE VIDA DO EVENTO
+' ====================================================================
+
+package "dominio.evento (Augusto)" <<Frame>> {
+
+  class TituloDoEvento <<valor>> {
+    - valor: String
+  }
+  class DescricaoDoEvento <<valor>> {
+    - valor: String
+    + vazia(): boolean
+  }
+  class LocalDoEvento <<valor>> {
+    - valor: String
+  }
+  enum ModalidadeDoEvento {
+    PRESENCIAL
+    ONLINE
+    HIBRIDO
+    + {abstract} exigeLocal(): boolean
+  }
+  class AntecedenciaDeCancelamento <<valor>> {
+    - horas: int
+    + prazoAPartirDe(inicio: ZonedDateTime): Instant
+  }
+  class Evento <<raiz>> {
+    - id: IdEvento
+    - organizadorId: IdUsuario
+    - periodo: PeriodoDoEvento
+    - situacao: SituacaoDoEvento
+    --
+    + publicar(operador: OperadorDoEvento): void
+    + encerrar(operador: OperadorDoEvento): void
+    + estaVisivelPublicamente(): boolean
+    + situacao(): SituacaoDoEvento
+    - exigirOperador(operador: OperadorDoEvento): void
+  }
+
+  note right of Evento
+    Nasce em RASCUNHO. Sem setter de situacao:
+    so publicar() e encerrar() mudam o estado,
+    e as duas validam antes de mutar (RF-04).
+  end note
+
+  class OperadorDoEvento <<valor>> {
+    - id: IdUsuario
+    - alcance: AlcanceDoOperador
+    --
+    + {static} dono(IdUsuario): OperadorDoEvento
+    + {static} administrativo(IdUsuario): OperadorDoEvento
+    + alcanca(organizadorId: IdUsuario): boolean
+  }
+  enum AlcanceDoOperador {
+    PROPRIO_EVENTO
+    QUALQUER_EVENTO
+  }
+
+  note right of OperadorDoEvento
+    RN-18: "somente ADMINISTRADOR OU
+    organizador autorizado altera".
+    O agregado recebe a decisao pronta,
+    como AutorizacaoDeFrequencia faz na
+    frequencia -- e sem conhecer perfis.
+    O alcance administrativo e o plano
+    de contingencia (E-26).
+  end note
+
+  class PeriodoDoEvento <<valor>> {
+    - inicio: ZonedDateTime
+    - fim: ZonedDateTime
+    --
+    + fuso(): ZoneId
+  }
+
+  note bottom of PeriodoDoEvento
+    Recusa fim anterior ao inicio e recusa
+    inicio e fim em fusos diferentes, para
+    que fuso() nao seja ambiguo (RN-20).
+  end note
+
+  enum SituacaoDoEvento {
+    RASCUNHO
+    PUBLICADO
+    ENCERRADO
+  }
+
+  class EventoInvalido <<excecao>> {
+  }
+
+  Evento "1" *-- "1" PeriodoDoEvento
+  Evento "1" *-- "1" TituloDoEvento
+  Evento "1" *-- "1" DescricaoDoEvento
+  Evento "1" *-- "0..1" LocalDoEvento
+  Evento "1" *-- "1" AntecedenciaDeCancelamento
+  Evento ..> ModalidadeDoEvento
+  Evento ..> OperadorDoEvento : exige >
+  OperadorDoEvento "1" --> "1" AlcanceDoOperador
+  Evento "1" --> "1" SituacaoDoEvento : situacao >
+  Evento "1" o-- "1" IdEvento
+  Evento "1" o-- "1" IdUsuario : organizador >
+  Evento ..> EventoInvalido : <<throws>>
+  PeriodoDoEvento ..> ValorInvalido : <<throws>>
+  ErroDeDominio <|-- EventoInvalido
+}
+
+' ====================================================================
+' FRONTEIRAS PUBLICADAS PARA OS OUTROS INTEGRANTES
+' ====================================================================
+
+package "outros dominios" <<Frame>> {
+  class "programacao.Atividade" as Atividade <<Israell>> {
+  }
+  class "inscricao.Inscricao" as Inscricao <<Rebeca>> {
+  }
+}
+
+Atividade ..> IdEvento : referencia >
+Inscricao ..> IdEvento : referencia >
+Inscricao ..> IdUsuario : referencia >
+
+legend right
+  <b>Fronteira do pacote</b>
+  Publico para a equipe: IdUsuario, IdEvento,
+  Usuario.podeExecutar e
+  Evento.estaVisivelPublicamente.
+
+  Nao entra aqui: vagas, conflito de horario,
+  frequencia e avaliacao.
+endlegend
+
+@enduml

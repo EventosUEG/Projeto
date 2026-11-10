@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>br.ueg</groupId>
+        <artifactId>plataforma-eventos</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>site</artifactId>
+
+    <!--
+        Site publico (decisao D-04): paginas estaticas que consomem a API por fetch.
+        NAO depende de aplicacao nem de dominio — o item 8.1.5 exige que o site seja
+        cliente da API compartilhada, sem acesso direto ao banco nem ao dominio.
+        As paginas ficam em src/main/resources/static e sao servidas pelo modulo api.
+    -->
+    <dependencies>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+        </dependency>
+    </dependencies>
+</project>

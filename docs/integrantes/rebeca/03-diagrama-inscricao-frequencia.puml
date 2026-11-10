@@ -1,0 +1,295 @@
+@startuml
+' Diagrama de classes dos pacotes inscricao e frequencia (parte da Rebeca).
+' Substitui as classes anemicas "Inscricao" e "Presenca" do diagrama 003 e
+' recebe as regras que estavam na "Atividade" do Israell.
+'
+' Para gerar a imagem:
+'   java -jar plantuml.jar "03-diagrama-inscricao-frequencia.puml"
+'   ou https://www.plantuml.com/plantuml
+
+title Inscricao, vagas e frequencia — RF-13 a RF-15 e RF-19 a RF-23
+
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam nodesep 30
+skinparam ranksep 45
+
+' ====================================================================
+' TIPOS COMPARTILHADOS
+' ====================================================================
+
+package "dominio.comum (compartilhado)" <<Frame>> {
+  class IdUsuario <<valor>> {
+    - valor: UUID
+  }
+  class IdEvento <<valor>> {
+    - valor: UUID
+  }
+  class IdAtividade <<valor>> {
+    - valor: UUID
+  }
+  class ErroDeDominio <<excecao>> {
+  }
+  class ValorInvalido <<excecao>> {
+  }
+  ErroDeDominio <|-- ValorInvalido
+}
+
+' ====================================================================
+' INSCRICAO E VAGAS
+' ====================================================================
+
+package "dominio.inscricao (Rebeca)" <<Frame>> {
+
+  class Inscricao <<raiz>> {
+    - id: IdInscricao
+    - participanteId: IdUsuario
+    - eventoId: IdEvento
+    - atividadeId: IdAtividade
+    - politica: PoliticaDeInscricao
+    - momento: Instant
+    - situacao: SituacaoDaInscricao
+    --
+    + confirmar(vagas: ControleDeVagas): void
+    + cancelar(agora: Instant, prazo: PrazoDeCancelamento, vagas: ControleDeVagas): void
+    + estaConfirmada(): boolean
+    + situacao(): SituacaoDaInscricao
+    + atividadeId(): Optional<IdAtividade>
+  }
+
+  note right of Inscricao
+    cancelar() valida situacao e prazo ANTES
+    de liberar vaga ou mudar situacao: uma
+    recusa preserva o estado (RF-15).
+  end note
+
+  class IdInscricao <<valor>> {
+    - valor: UUID
+  }
+
+  enum SituacaoDaInscricao {
+    PENDENTE
+    CONFIRMADA
+    CANCELADA
+  }
+
+  enum PoliticaDeInscricao {
+    SOMENTE_EVENTO
+    EVENTO_COM_ESCOLHA_DE_ATIVIDADES
+    POR_ATIVIDADE
+    --
+    + {abstract} validarAlvo(atividadeId: IdAtividade): void
+  }
+
+  note bottom of PoliticaDeInscricao
+    Tres configuracoes (RF-13, RN-05).
+    Cada constante decide sozinha se a
+    atividade e proibida, opcional ou
+    obrigatoria: sem if no chamador.
+  end note
+
+  class ControleDeVagas {
+    - limite: OptionalInt
+    - reservas: Set<IdInscricao>
+    --
+    + {static} limitadoA(limite: int): ControleDeVagas
+    + {static} ilimitado(): ControleDeVagas
+    + reservar(inscricaoId: IdInscricao): void
+    + liberar(inscricaoId: IdInscricao): void
+    + temVagaDisponivel(): boolean
+    + reservadas(): int
+    + disponiveis(): int
+    + estaAtivo(): boolean
+  }
+
+  note bottom of ControleDeVagas
+    Vaga e conjunto de reservas identificadas,
+    nao contador: repetir a mesma requisicao
+    nao consome vaga extra (RF-14, RN-06).
+  end note
+
+  class PrazoDeCancelamento <<valor>> {
+    - limite: Instant
+    --
+    + permite(agora: Instant): boolean
+  }
+
+  class SemVagaDisponivel <<excecao>> {
+  }
+  class CancelamentoInvalido <<excecao>> {
+  }
+  class InscricaoInvalida <<excecao>> {
+  }
+
+  Inscricao "1" o-- "1" IdInscricao
+  Inscricao "1" --> "1" SituacaoDaInscricao : situacao >
+  Inscricao "1" --> "1" PoliticaDeInscricao : politica >
+  Inscricao "1" o-- "1" IdUsuario : participante >
+  Inscricao "1" o-- "1" IdEvento
+  Inscricao "1" o-- "0..1" IdAtividade
+  Inscricao ..> ControleDeVagas : reserva / libera >
+  Inscricao ..> PrazoDeCancelamento : consulta >
+  ControleDeVagas "1" o-- "0..*" IdInscricao : reservas >
+
+  ControleDeVagas ..> SemVagaDisponivel : <<throws>>
+  Inscricao ..> CancelamentoInvalido : <<throws>>
+  Inscricao ..> InscricaoInvalida : <<throws>>
+  ErroDeDominio <|-- SemVagaDisponivel
+  ErroDeDominio <|-- CancelamentoInvalido
+  ErroDeDominio <|-- InscricaoInvalida
+}
+
+' ====================================================================
+' FREQUENCIA
+' ====================================================================
+
+package "dominio.frequencia (Rebeca)" <<Frame>> {
+
+  class ChaveDeFrequencia <<valor>> {
+    - participanteId: IdUsuario
+    - atividadeId: IdAtividade
+  }
+  enum CriterioDePresenca {
+    CHECK_IN_UNICO
+    ENTRADA_E_SAIDA
+    VALIDACAO_MANUAL
+    + {abstract} politica(): PoliticaDeFrequencia
+  }
+  class HistoricoDeFrequencia <<raiz>> {
+    - autorizacao: AutorizacaoDeFrequencia
+    - registros: List<RegistroDeFrequencia>
+    --
+    + registrar(registro: RegistroDeFrequencia): void
+    + corrigir(correcao: RegistroDeFrequencia): void
+    + registros(): List<RegistroDeFrequencia>
+    + calcularSituacao(politica: PoliticaDeFrequencia): SituacaoDePresenca
+  }
+
+  note right of HistoricoDeFrequencia
+    Somente acrescimo: corrigir() faz add,
+    nunca set nem remove (RN-12).
+    registrar() aceita so QR_CODE; todo
+    lancamento manual passa por corrigir()
+    e exige autorizacao (RF-21, RF-22).
+  end note
+
+  class RegistroDeFrequencia <<valor>> {
+    - participanteId: IdUsuario
+    - atividadeId: IdAtividade
+    - instante: Instant
+    - tipo: TipoDeMarcacao
+    - origem: OrigemDaMarcacao
+    - responsavelId: IdUsuario
+    - motivo: String
+    --
+    + {static} porQrCode(...): RegistroDeFrequencia
+    + {static} manual(...): RegistroDeFrequencia
+  }
+
+  note bottom of RegistroDeFrequencia
+    Imutavel por construcao (record).
+    MANUAL exige responsavel e motivo;
+    QR_CODE PROIBE os dois (RN-11).
+  end note
+
+  enum TipoDeMarcacao {
+    CHECK_IN
+    ENTRADA
+    SAIDA
+    VALIDACAO_MANUAL
+  }
+
+  enum OrigemDaMarcacao {
+    QR_CODE
+    MANUAL
+  }
+
+  class TokenDeFrequencia <<valor>> {
+    - valor: String
+    - expiraEm: Instant
+    --
+    + exigirValidoEm(instante: Instant): void
+  }
+
+  note bottom of TokenDeFrequencia
+    Dois campos apenas: nao ha onde caber
+    CPF, e-mail ou senha. Formato opaco
+    [A-Za-z0-9_-]{8,} (RF-20, RN-10).
+  end note
+
+  interface PoliticaDeFrequencia <<strategy>> {
+    + calcular(registros: List<RegistroDeFrequencia>): SituacaoDePresenca
+    + exigirRegistros(registros: List<RegistroDeFrequencia>): List<RegistroDeFrequencia>
+  }
+
+  class CheckInUnico <<final>> {
+    + calcular(registros: List<RegistroDeFrequencia>): SituacaoDePresenca
+  }
+  class EntradaESaida <<final>> {
+    + calcular(registros: List<RegistroDeFrequencia>): SituacaoDePresenca
+  }
+  class ValidacaoManual <<final>> {
+    + calcular(registros: List<RegistroDeFrequencia>): SituacaoDePresenca
+  }
+
+  enum SituacaoDePresenca {
+    PRESENTE
+    PARCIAL
+    AUSENTE
+  }
+
+  interface AutorizacaoDeFrequencia <<porta>> {
+    + podeLancarOuCorrigir(responsavelId: IdUsuario): boolean
+  }
+
+  note bottom of AutorizacaoDeFrequencia
+    Contrato de um metodo. A camada de
+    aplicacao o preenche a partir de
+    Usuario.podeExecutar, do Augusto:
+    frequencia nao importa o pacote dele.
+  end note
+
+  class TokenExpirado <<excecao>> {
+  }
+  class TokenNaoReconhecido <<excecao>> {
+  }
+  class CorrecaoNaoAutorizada <<excecao>> {
+  }
+
+  HistoricoDeFrequencia "1" *-- "0..*" RegistroDeFrequencia
+  HistoricoDeFrequencia "1" o-- "1" AutorizacaoDeFrequencia
+  HistoricoDeFrequencia ..> PoliticaDeFrequencia : calcularSituacao() >
+  HistoricoDeFrequencia ..> CorrecaoNaoAutorizada : <<throws>>
+
+  RegistroDeFrequencia "1" --> "1" TipoDeMarcacao
+  RegistroDeFrequencia "1" --> "1" OrigemDaMarcacao
+  RegistroDeFrequencia "1" o-- "1" IdUsuario : participante >
+  RegistroDeFrequencia "1" o-- "1" IdAtividade
+  RegistroDeFrequencia ..> ValorInvalido : <<throws>>
+
+  PoliticaDeFrequencia <|.. CheckInUnico
+  PoliticaDeFrequencia <|.. EntradaESaida
+  PoliticaDeFrequencia <|.. ValidacaoManual
+  PoliticaDeFrequencia ..> SituacaoDePresenca : produz >
+
+  TokenDeFrequencia ..> TokenExpirado : <<throws>>
+  TokenDeFrequencia ..> ValorInvalido : <<throws>>
+  ErroDeDominio <|-- TokenExpirado
+  ErroDeDominio <|-- TokenNaoReconhecido
+  ErroDeDominio <|-- CorrecaoNaoAutorizada
+}
+
+legend right
+  <b>Fronteira dos pacotes</b>
+  Publico: Inscricao.estaConfirmada,
+  HistoricoDeFrequencia.calcularSituacao
+  e AutorizacaoDeFrequencia.
+
+  inscricao e frequencia NAO se importam:
+  sao perguntas independentes. Quem as
+  compoe e o adaptador da aplicacao, para
+  responder a elegibilidade do Igor.
+endlegend
+
+@enduml

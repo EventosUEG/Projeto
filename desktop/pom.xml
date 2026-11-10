@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>br.ueg</groupId>
+        <artifactId>plataforma-eventos</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>desktop</artifactId>
+
+    <!--
+        Adaptador de entrada desktop, em Swing (decisao D-01).
+
+        NAO depende de `aplicacao` nem de `dominio`: e um cliente HTTP da API, igual
+        ao site. Isso e a decisao E-09, que faz valer a promessa da E-01: "os dois
+        adaptadores de entrada chamam a mesma API". Com dependencia direta, RNF-02
+        ("contratos unicos para consumidores, mesma fonte de dados") seria afirmado;
+        assim ele e demonstravel pelo proprio grafo de dependencias.
+
+        Swing vem no JDK. Jackson entra so para ler o JSON das respostas.
+    -->
+    <dependencies>
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- Religa o exec:java que o pom raiz desliga, e fixa a classe principal. -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <configuration>
+                    <skip>false</skip>
+                    <mainClass>br.ueg.eventos.desktop.JanelaDoOrganizador</mainClass>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

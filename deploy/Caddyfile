@@ -1,0 +1,14 @@
+# {$DOMINIO} vem do .env. Com um nome de host (ex.: 129-146-10-20.sslip.io) o Caddy
+# obtem HTTPS automaticamente. Com ":80" serve so HTTP (teste local).
+{$DOMINIO} {
+	encode gzip
+
+	handle /api/* {
+		reverse_proxy api:7070
+	}
+
+	handle {
+		root * /srv
+		file_server
+	}
+}

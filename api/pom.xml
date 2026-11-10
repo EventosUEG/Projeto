@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>br.ueg</groupId>
+        <artifactId>plataforma-eventos</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>api</artifactId>
+
+    <!--
+        Adaptador de entrada HTTP: Javalin com sessao (decisao D-02).
+
+        E o unico modulo que conhece ao mesmo tempo `aplicacao` e `infraestrutura`:
+        e aqui que o grafo de objetos e montado, o que a literatura chama de
+        composition root. Nenhum caso de uso sabe qual adaptador esta por tras.
+
+        Dois test-jars entram em escopo de teste, e a diferenca entre eles importa:
+
+          aplicacao      - adaptadores EM MEMORIA, usados pelo ApiTest: rapidos, sem
+                           banco, focados na borda HTTP.
+          infraestrutura - o BancoDeTeste, usado pelo CadeiaCompletaJdbcTest: sobe o
+                           schema.sql real e liga a API ao MariaDB, para provar a
+                           cadeia HTTP -> caso de uso -> JDBC -> banco numa so
+                           corrida. Sem ele a integracao ficaria provada em duas
+                           metades que se sobrepoem, nunca em uma.
+    -->
+    <dependencies>
+        <dependency>
+            <groupId>br.ueg</groupId>
+            <artifactId>aplicacao</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>br.ueg</groupId>
+            <artifactId>infraestrutura</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.javalin</groupId>
+            <artifactId>javalin</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-simple</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>br.ueg</groupId>
+            <artifactId>aplicacao</artifactId>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>br.ueg</groupId>
+            <artifactId>infraestrutura</artifactId>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- Religa o exec:java que o pom raiz desliga, e fixa a classe principal. -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <configuration>
+                    <skip>false</skip>
+                    <mainClass>br.ueg.eventos.api.Servidor</mainClass>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

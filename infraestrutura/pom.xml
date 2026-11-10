@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>br.ueg</groupId>
+        <artifactId>plataforma-eventos</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>infraestrutura</artifactId>
+
+    <!--
+        Adaptadores de SAIDA: implementacoes das portas que `aplicacao` declara.
+
+          persistencia/ - JDBC sobre MariaDB (decisao D-03)
+          seguranca/    - PBKDF2 para senha (RNF-05) e gerador de token (RF-20)
+
+        Este modulo depende de `aplicacao`; o contrario nunca acontece. E isso que
+        torna a inversao de dependencia do ROO-08 verificavel em vez de afirmada:
+        remover este modulo do reactor nao quebra a compilacao do dominio nem da
+        camada de aplicacao.
+    -->
+    <dependencies>
+        <dependency>
+            <groupId>br.ueg</groupId>
+            <artifactId>aplicacao</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.mariadb.jdbc</groupId>
+            <artifactId>mariadb-java-client</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>br.ueg</groupId>
+            <artifactId>aplicacao</artifactId>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!--
+                Publica os testes deste modulo como artefato, pelo mesmo motivo que
+                `aplicacao` publica os seus: para que o `BancoDeTeste` (o que sobe o
+                schema.sql de verdade e pula a suite quando nao ha MariaDB) seja
+                REUSADO pelo teste de cadeia completa da `api`, e nao copiado.
+
+                Copiar deixaria duas versoes do "como preparar o banco de teste", e elas
+                divergiriam na primeira vez que alguem corrigisse uma so.
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.4.2</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>test-jar</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

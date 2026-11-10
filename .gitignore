@@ -1,0 +1,14 @@
+target/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Pastas de trabalho local: rascunhos, relatorios e anotacoes de cada contribuidor.
+# Nao sao entrega e nao vao para o repositorio da equipe.
+.superpowers/
+OqueNaoVaiSerCompartilhadoComAEquipe/
+
+# Segredos do deploy (senhas do banco).
+deploy/.env

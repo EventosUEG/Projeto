@@ -1,0 +1,597 @@
+@startuml
+' Diagrama de classes do modulo dominio do projeto plataforma-eventos.
+' Revisado em 12/09/2026: Credencial, SenhaProtegida, ChaveDeFrequencia,
+' CriterioDePresenca e SubmissaoReconstituida existiam no codigo e nao
+' estavam aqui.
+' Substitui o diagrama 003 original da equipe, em que Evento, Atividade,
+' Inscricao, Presenca e Avaliacao eram classes anemicas com responsabilidades
+' de mais de um dono.
+'
+' Um pacote por area de autoria. Mostra os tipos e as relacoes relevantes;
+' excecoes de dominio ficam em uma lista por pacote, sem uma caixa cada.
+'
+' Para gerar a imagem:
+'   java -DPLANTUML_LIMIT_SIZE=16384 -jar plantuml.jar -tpng -Playout=smetana "003 - Diagrama de Classes - UML (Codigo).puml"
+
+title Plataforma de Gestao de Eventos — dominio (RF-01 a RF-28)
+
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam nodesep 25
+skinparam ranksep 40
+
+' ====================================================================
+' COMPARTILHADO
+' ====================================================================
+
+package "dominio.comum — compartilhado" <<Frame>> {
+
+  class IdUsuario <<valor>> {
+    - valor: UUID
+  }
+  class IdEvento <<valor>> {
+    - valor: UUID
+  }
+  class IdAtividade <<valor>> {
+    - valor: UUID
+  }
+  class ErroDeDominio <<excecao>> {
+    + ErroDeDominio(mensagem: String)
+  }
+  class ValorInvalido <<excecao>> {
+  }
+
+  ErroDeDominio <|-- ValorInvalido
+}
+
+' ====================================================================
+' AUGUSTO
+' ====================================================================
+
+package "dominio.usuario — Augusto" <<Frame>> {
+
+  abstract class Usuario <<sealed>> {
+    - id: IdUsuario
+    - nome: NomeDePessoa
+    - email: Email
+    + atualizarDados(nome: NomeDePessoa, email: Email): void
+    + {abstract} perfil(): Perfil
+    + {abstract} podeExecutar(operacao: OperacaoProtegida): boolean
+  }
+  class Participante <<final>> {
+  }
+  class Organizador <<final>> {
+  }
+  class Administrador <<final>> {
+  }
+  enum Perfil {
+    PARTICIPANTE
+    ORGANIZADOR
+    ADMINISTRADOR
+  }
+  enum OperacaoProtegida {
+    GERENCIAR_EVENTO
+    ENCERRAR_EVENTO
+    GERENCIAR_USUARIOS
+    CONSULTAR_TODOS_OS_EVENTOS
+    ALTERAR_QUALQUER_EVENTO
+    REGISTRAR_FREQUENCIA
+  }
+  class NomeDePessoa <<valor>> {
+    - valor: String
+  }
+  class Email <<valor>> {
+    - valor: String
+  }
+
+  class Credencial <<raiz>> {
+    - usuarioId: IdUsuario
+    - senha: SenhaProtegida
+    - atualizadaEm: Instant
+    + trocarSenha(nova: SenhaProtegida, momento: Instant): void
+    + confere(candidata: SenhaProtegida): boolean
+  }
+  class SenhaProtegida <<valor>> {
+    - algoritmo: String
+    - valor: String
+  }
+
+  Usuario <|-- Participante
+  Usuario <|-- Organizador
+  Usuario <|-- Administrador
+  Usuario "1" *-- "1" NomeDePessoa
+  Usuario "1" *-- "1" Email
+  Usuario "1" o-- "1" IdUsuario
+  Usuario ..> Perfil
+  Usuario ..> OperacaoProtegida
+  Credencial "1" *-- "1" SenhaProtegida
+  Credencial "1" o-- "1" IdUsuario
+}
+
+package "dominio.evento — Augusto" <<Frame>> {
+
+  class TituloDoEvento <<valor>> {
+    - valor: String
+  }
+  class DescricaoDoEvento <<valor>> {
+    - valor: String
+    + vazia(): boolean
+  }
+  class LocalDoEvento <<valor>> {
+    - valor: String
+  }
+  enum ModalidadeDoEvento {
+    PRESENCIAL
+    ONLINE
+    HIBRIDO
+    + {abstract} exigeLocal(): boolean
+  }
+  class AntecedenciaDeCancelamento <<valor>> {
+    - horas: int
+    + prazoAPartirDe(inicio: ZonedDateTime): Instant
+  }
+  class Evento <<raiz>> {
+    - id: IdEvento
+    - organizadorId: IdUsuario
+    - situacao: SituacaoDoEvento
+    + publicar(operador: OperadorDoEvento): void
+    + encerrar(operador: OperadorDoEvento): void
+    + estaVisivelPublicamente(): boolean
+  }
+  ' RN-18: o agregado recebe QUEM opera e com que alcance -- decisao pronta, como
+  ' AutorizacaoDeFrequencia. E o que permite a contingencia do administrador (E-26).
+  class OperadorDoEvento <<valor>> {
+    - id: IdUsuario
+    - alcance: AlcanceDoOperador
+    + {static} dono(IdUsuario): OperadorDoEvento
+    + {static} administrativo(IdUsuario): OperadorDoEvento
+    + alcanca(organizadorId: IdUsuario): boolean
+  }
+  enum AlcanceDoOperador {
+    PROPRIO_EVENTO
+    QUALQUER_EVENTO
+  }
+  class PeriodoDoEvento <<valor>> {
+    - inicio: ZonedDateTime
+    - fim: ZonedDateTime
+    + fuso(): ZoneId
+  }
+  enum SituacaoDoEvento {
+    RASCUNHO
+    PUBLICADO
+    ENCERRADO
+  }
+  note bottom of SituacaoDoEvento
+    Excecao do pacote: EventoInvalido
+  end note
+
+  Evento "1" *-- "1" PeriodoDoEvento
+  Evento "1" *-- "1" TituloDoEvento
+  Evento "1" *-- "1" DescricaoDoEvento
+  Evento "1" *-- "0..1" LocalDoEvento
+  Evento "1" *-- "1" AntecedenciaDeCancelamento
+  Evento ..> ModalidadeDoEvento
+  Evento "1" --> "1" SituacaoDoEvento
+  Evento "1" o-- "1" IdEvento
+  Evento "1" o-- "1" IdUsuario : organizador >
+  Evento ..> OperadorDoEvento : exige >
+  OperadorDoEvento "1" --> "1" AlcanceDoOperador
+}
+
+' ====================================================================
+' ISRAELL
+' ====================================================================
+
+package "dominio.programacao — Israell" <<Frame>> {
+
+  class Atividade <<raiz>> {
+    - id: IdAtividade
+    - eventoId: IdEvento
+    - titulo: String
+    + vincular(vinculo: VinculoDePessoa): void
+    + vinculos(): List<VinculoDePessoa>
+    + conflitaCom(outra: Atividade): boolean
+    + categoria(): Optional<Categoria>
+  }
+  class TipoDeAtividade <<valor>> {
+    - nome: String
+  }
+  class Trilha <<valor>> {
+    - nome: String
+  }
+  class Categoria <<valor>> {
+    - nome: String
+  }
+  class Local <<valor>> {
+    - nome: String
+  }
+  class HorarioDaAtividade <<valor>> {
+    - inicio: ZonedDateTime
+    - fim: ZonedDateTime
+    + sobrepoe(outro: HorarioDaAtividade): boolean
+  }
+  class VinculoDePessoa <<valor>> {
+    - pessoaId: IdUsuario
+    - papel: PapelNaAtividade
+  }
+  enum PapelNaAtividade {
+    PALESTRANTE
+    APRESENTADOR
+    RESPONSAVEL
+  }
+  enum PoliticaDeConflito {
+    BLOQUEAR
+    ALERTAR
+    + {abstract} validar(candidatas: List<Atividade>, nova: Atividade): List<Atividade>
+  }
+  class Programacao {
+    + adicionar(atividade: Atividade): List<Atividade>
+    + consultar(filtro: FiltroDeProgramacao): List<Atividade>
+  }
+  class FiltroDeProgramacao <<valor>> {
+    - data: LocalDate
+    + aceita(atividade: Atividade): boolean
+  }
+  class AgendaPessoal {
+    + adicionar(atividade: Atividade): List<Atividade>
+    + itens(): List<Atividade>
+  }
+  interface AtividadeAvaliavel <<porta>> {
+    + id(): IdAtividade
+    + titulo(): String
+    + estaInscrito(participanteId: IdUsuario): boolean
+    + temPresencaValidada(participanteId: IdUsuario): boolean
+  }
+  note bottom of AtividadeAvaliavel
+    Excecao do pacote: ConflitoDeHorario
+    Atividade NAO implementa esta porta:
+    inscricao e presenca sao da Rebeca.
+  end note
+
+  Atividade "1" *-- "1" TipoDeAtividade
+  Atividade "1" *-- "1" HorarioDaAtividade
+  Atividade "1" *-- "1" Local
+  Atividade "1" *-- "1" Trilha
+  Atividade "1" *-- "0..1" Categoria
+  Atividade "1" *-- "0..*" VinculoDePessoa
+  Atividade "1" o-- "1" IdAtividade
+  Atividade "1" o-- "1" IdEvento
+  VinculoDePessoa "1" --> "1" PapelNaAtividade
+  VinculoDePessoa "1" o-- "1" IdUsuario
+  Programacao "1" o-- "0..*" Atividade
+  Programacao "1" --> "1" PoliticaDeConflito
+  Programacao ..> FiltroDeProgramacao
+  AgendaPessoal "1" o-- "0..*" Atividade
+  AgendaPessoal "1" --> "1" PoliticaDeConflito
+}
+
+' ====================================================================
+' REBECA
+' ====================================================================
+
+package "dominio.inscricao — Rebeca" <<Frame>> {
+
+  class Inscricao <<raiz>> {
+    - id: IdInscricao
+    - participanteId: IdUsuario
+    - situacao: SituacaoDaInscricao
+    + confirmar(vagas: ControleDeVagas): void
+    + cancelar(agora: Instant, prazo: PrazoDeCancelamento, vagas: ControleDeVagas): void
+    + estaConfirmada(): boolean
+  }
+  class IdInscricao <<valor>> {
+    - valor: UUID
+  }
+  enum SituacaoDaInscricao {
+    PENDENTE
+    CONFIRMADA
+    CANCELADA
+  }
+  enum PoliticaDeInscricao {
+    SOMENTE_EVENTO
+    EVENTO_COM_ESCOLHA_DE_ATIVIDADES
+    POR_ATIVIDADE
+    + {abstract} validarAlvo(atividadeId: IdAtividade): void
+  }
+  class ControleDeVagas {
+    - limite: OptionalInt
+    - reservas: Set<IdInscricao>
+    + reservar(inscricaoId: IdInscricao): void
+    + liberar(inscricaoId: IdInscricao): void
+  }
+  class PrazoDeCancelamento <<valor>> {
+    - limite: Instant
+    + permite(agora: Instant): boolean
+  }
+  note bottom of PrazoDeCancelamento
+    Excecoes do pacote: SemVagaDisponivel,
+    CancelamentoInvalido, InscricaoInvalida
+  end note
+
+  Inscricao "1" o-- "1" IdInscricao
+  Inscricao "1" --> "1" SituacaoDaInscricao
+  Inscricao "1" --> "1" PoliticaDeInscricao
+  Inscricao "1" o-- "1" IdUsuario : participante >
+  Inscricao "1" o-- "1" IdEvento
+  Inscricao "1" o-- "0..1" IdAtividade
+  Inscricao ..> ControleDeVagas
+  Inscricao ..> PrazoDeCancelamento
+  ControleDeVagas "1" o-- "0..*" IdInscricao
+}
+
+package "dominio.frequencia — Rebeca" <<Frame>> {
+
+  class ChaveDeFrequencia <<valor>> {
+    - participanteId: IdUsuario
+    - atividadeId: IdAtividade
+  }
+  enum CriterioDePresenca {
+    CHECK_IN_UNICO
+    ENTRADA_E_SAIDA
+    VALIDACAO_MANUAL
+    + {abstract} politica(): PoliticaDeFrequencia
+  }
+  class HistoricoDeFrequencia <<raiz>> {
+    + registrar(registro: RegistroDeFrequencia): void
+    + corrigir(correcao: RegistroDeFrequencia): void
+    + registros(): List<RegistroDeFrequencia>
+    + calcularSituacao(politica: PoliticaDeFrequencia): SituacaoDePresenca
+  }
+  class RegistroDeFrequencia <<valor>> {
+    - instante: Instant
+    - responsavelId: IdUsuario
+    - motivo: String
+  }
+  enum TipoDeMarcacao {
+    CHECK_IN
+    ENTRADA
+    SAIDA
+    VALIDACAO_MANUAL
+  }
+  enum OrigemDaMarcacao {
+    QR_CODE
+    MANUAL
+  }
+  class TokenDeFrequencia <<valor>> {
+    - valor: String
+    - expiraEm: Instant
+    + exigirValidoEm(instante: Instant): void
+  }
+  interface PoliticaDeFrequencia <<strategy>> {
+    + calcular(registros: List<RegistroDeFrequencia>): SituacaoDePresenca
+  }
+  class CheckInUnico <<final>> {
+  }
+  class EntradaESaida <<final>> {
+  }
+  class ValidacaoManual <<final>> {
+  }
+  enum SituacaoDePresenca {
+    PRESENTE
+    PARCIAL
+    AUSENTE
+  }
+  interface AutorizacaoDeFrequencia <<porta>> {
+    + podeLancarOuCorrigir(responsavelId: IdUsuario): boolean
+  }
+  note bottom of AutorizacaoDeFrequencia
+    Excecoes do pacote: TokenExpirado,
+    TokenNaoReconhecido, CorrecaoNaoAutorizada
+  end note
+
+  HistoricoDeFrequencia "1" *-- "0..*" RegistroDeFrequencia
+  HistoricoDeFrequencia "1" o-- "1" AutorizacaoDeFrequencia
+  HistoricoDeFrequencia ..> PoliticaDeFrequencia
+  RegistroDeFrequencia "1" --> "1" TipoDeMarcacao
+  RegistroDeFrequencia "1" --> "1" OrigemDaMarcacao
+  RegistroDeFrequencia "1" o-- "1" IdUsuario : participante >
+  RegistroDeFrequencia "1" o-- "1" IdAtividade
+  PoliticaDeFrequencia <|.. CheckInUnico
+  PoliticaDeFrequencia <|.. EntradaESaida
+  PoliticaDeFrequencia <|.. ValidacaoManual
+  PoliticaDeFrequencia ..> SituacaoDePresenca
+}
+
+' ====================================================================
+' IGOR
+' ====================================================================
+
+package "dominio.avaliacao — Igor" <<Frame>> {
+
+  class Questionario <<raiz>> {
+    - titulo: String
+    + adicionarPergunta(pergunta: Pergunta): void
+    + verificarElegibilidade(participante: IdUsuario, momento: LocalDateTime): ResultadoDeElegibilidade
+    + responder(participante: IdUsuario, respostas: List<RespostaInformada>, momento: LocalDateTime): Avaliacao
+    + consolidar(): ResultadoConsolidado
+  }
+  abstract class Pergunta {
+    - enunciado: String
+    - obrigatoria: boolean
+    + validar(conteudo: String): Resposta
+    # {abstract} validarConteudo(conteudo: String): void
+    + {abstract} descricaoDoFormato(): String
+    + {abstract} formaDeResposta(): FormaDeResposta
+    + {abstract} consolidar(List<RespostaConsolidavel>): ResumoDaPergunta
+  }
+  class PerguntaTexto <<final>> {
+  }
+  class PerguntaEscolhaUnica <<final>> {
+  }
+  class PerguntaEscala <<final>> {
+  }
+  class EscalaNumerica <<valor>> {
+  }
+  class Opcao <<valor>> {
+  }
+  ' RF-25: a forma de exibir, respondida por polimorfismo. O enum nomeia na fronteira;
+  ' a hierarquia continua sendo quem se comporta.
+  class FormaDeResposta <<valor>> {
+    - tipo: TipoDePergunta
+    - opcoes: List<String>
+    - minimo: Integer
+    - maximo: Integer
+    - tamanhoMaximo: Integer
+  }
+  enum TipoDePergunta {
+    TEXTO
+    ESCOLHA_UNICA
+    ESCALA
+  }
+  class RespostaConsolidavel <<valor>> {
+    - autorApresentavel: String
+    - conteudo: String
+  }
+  class SubmissaoReconstituida <<valor>> {
+    - autorId: IdUsuario
+    - situacao: SituacaoDaAvaliacao
+    - dataHora: LocalDateTime
+  }
+  class Avaliacao {
+    - instante: LocalDateTime
+    - situacao: SituacaoDaAvaliacao
+  }
+  ' RF-25: o que o participante informou, ANTES de qualquer validacao. E o dado de
+  ' entrada de `Questionario.responder`; existe para que a assinatura diga o que
+  ' recebe, em vez de um Map<Pergunta, String> que nao preserva a ordem.
+  class RespostaInformada <<valor>> {
+    + pergunta: Pergunta
+    + conteudo: String
+  }
+  ' A resposta ja validada e imutavel. O construtor tem visibilidade de PACOTE: so o
+  ' Questionario a cria, e so depois de `Pergunta.validar`.
+  class Resposta <<final>> {
+    - pergunta: Pergunta
+    - conteudo: String
+    + preenchida(): boolean
+    + apresentacaoLegivel(): String
+  }
+  note right of Resposta
+    ROO-02 -- uma resposta invalida
+    nao chega a existir: o construtor
+    chama Pergunta.validar ANTES de
+    atribuir os campos. Se o conteudo
+    nao serve, a excecao sobe e o
+    objeto nunca e criado.
+  end note
+  enum SituacaoDaAvaliacao {
+    VALIDA
+    SUBSTITUIDA
+  }
+  enum PoliticaDeEdicao {
+    BLOQUEIA_NOVA_TENTATIVA
+    SUBSTITUI_ANTERIOR
+  }
+  enum PoliticaDeIdentificacao {
+    IDENTIFICADA
+    ANONIMA
+    + {abstract} apresentarAutor(autor: IdUsuario): String
+  }
+  class JanelaDeRespostas <<valor>> {
+  }
+  class ResultadoDeElegibilidade {
+    + elegivel(): boolean
+  }
+  enum MotivoDeInelegibilidade {
+    NAO_INSCRITO
+    SEM_PRESENCA_VALIDADA
+  }
+  class ResultadoConsolidado <<valor>> {
+  }
+  abstract class ResumoDaPergunta {
+  }
+  class ResumoDeTexto {
+  }
+  class ResumoDeEscolhaUnica {
+  }
+  class ResumoDeEscala {
+  }
+  note bottom of ResumoDeEscala
+    Excecoes do pacote: ParticipanteInelegivel,
+    QuestionarioBloqueado, RespostaInvalida,
+    SubmissaoInvalida
+  end note
+
+  Pergunta <|-- PerguntaTexto
+  Pergunta <|-- PerguntaEscolhaUnica
+  Pergunta <|-- PerguntaEscala
+  Pergunta ..> FormaDeResposta : descreve-se como >
+  FormaDeResposta "1" --> "1" TipoDePergunta
+  Pergunta ..> RespostaConsolidavel : recebe >
+  PerguntaEscala "1" *-- "1" EscalaNumerica
+  PerguntaEscolhaUnica "1" *-- "1..*" Opcao
+  Questionario "1" *-- "1..*" Pergunta
+  Questionario "1" *-- "0..*" Avaliacao
+  Questionario "1" *-- "1" JanelaDeRespostas
+  Questionario "1" --> "1" PoliticaDeEdicao
+  Questionario "1" --> "1" PoliticaDeIdentificacao
+  Questionario ..> ResultadoDeElegibilidade
+  Questionario ..> ResultadoConsolidado
+  Avaliacao "1" --> "1" SituacaoDaAvaliacao
+  Avaliacao "1" o-- "1" IdUsuario : participante >
+  Avaliacao "1" *-- "1..*" Resposta : respostas >
+  Resposta "1" --> "1" Pergunta : valida-se contra >
+  Questionario ..> RespostaInformada : recebe em responder >
+  Pergunta ..> Resposta : valida antes de existir >
+  ResultadoDeElegibilidade "1" --> "0..1" MotivoDeInelegibilidade
+  ResultadoConsolidado "1" *-- "0..*" ResumoDaPergunta
+  ResumoDaPergunta <|-- ResumoDeTexto
+  ResumoDaPergunta <|-- ResumoDeEscolhaUnica
+  ResumoDaPergunta <|-- ResumoDeEscala
+}
+
+' ====================================================================
+' AS QUATRO DEPENDENCIAS ENTRE PACOTES DE INTEGRANTES
+' ====================================================================
+' Sao as travessias declaradas na secao 5 do `000`, e a etapa 11 do
+' verificar.ps1 confere que o codigo tem exatamente estas.
+
+Questionario "1" o-- "1" AtividadeAvaliavel : depende de >
+Evento "1" --> "1" PoliticaDeInscricao : regra geral >
+Atividade ..> ControleDeVagas : vagas por atividade >
+Atividade "1" --> "1" CriterioDePresenca : criterio por atividade >
+
+note as N1
+  <b>Quatro dependencias entre pacotes de integrantes</b>
+  Nenhuma alcanca RAIZ DE AGREGADO de outro dono:
+  sao uma interface, dois enums e um objeto de valor.
+  Evento conhece a politica, nao a Inscricao;
+  Atividade conhece o controle de vagas, nao quem
+  reservou. Quem satisfaz AtividadeAvaliavel e um
+  adaptador da camada de aplicacao, que compoe os
+  dominios de Israell e Rebeca.
+  (RF-13, RF-19, ROO-07, ROO-08)
+end note
+
+N1 .. AtividadeAvaliavel
+
+' ====================================================================
+' ARRANJO
+' ====================================================================
+' Arestas invisiveis empilham os pacotes em vez de deixar os sete lado
+' a lado. Nao representam dependencia: servem so para o diagrama caber
+' em uma proporcao legivel. Requer o motor dot (padrao); com -Playout=smetana
+' estas linhas devem ser removidas.
+
+Email -[hidden]down- Evento
+SituacaoDoEvento -[hidden]down- Atividade
+AtividadeAvaliavel -[hidden]down- Inscricao
+PrazoDeCancelamento -[hidden]down- HistoricoDeFrequencia
+AutorizacaoDeFrequencia -[hidden]down- Questionario
+
+legend right
+  <b>Estado verificado em 14/09/2026</b>
+  mvn verify: BUILD SUCCESS
+  606 testes, 0 falhas, 0 erros
+
+  94 classes em 7 pacotes.
+  Nenhuma classe tem dois donos.
+
+  Fora deste diagrama, de proposito: camada
+  de aplicacao, adaptadores, API e persistencia.
+  Elas existem e estao no diagrama 009, que e
+  o arquitetural; aqui fica so o dominio.
+endlegend
+
+@enduml

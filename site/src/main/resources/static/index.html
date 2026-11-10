@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plataforma de Gestão de Eventos</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+
+<!--
+  Site publico. Decisao D-04: HTML, CSS e JavaScript puros, sem framework e sem CDN.
+
+  A COMPOSICAO, E POR QUE ELA E ASSIM
+
+  Uma semana academica e um quadro de horarios que compete por voce: duas atividades as 09:00
+  em salas diferentes, e nao da para estar nas duas. Quem abre este site ja sabe que o evento
+  existe -- o que ele precisa e DECIDIR o que assistir. Por isso o heroi da pagina e a grade
+  horaria, e nao uma chamada de marketing, e por isso a atividade que colide com a agenda ja
+  chega hachurada: a decisao E-03 aparece na tela antes do clique, em vez de virar mensagem de
+  erro depois dele.
+
+  AS SECOES COBREM OS QUATRO SUBDOMINIOS DA EQUIPE, DE PROPOSITO
+
+    usuario e evento (Augusto)      catalogo, acesso e "Meus dados"  - RF-01, RF-02, RF-03, RF-10
+    programacao (Israell)           a grade e os filtros combinaveis - RF-09, RF-11
+    inscricao e frequencia (Rebeca) inscrever, cancelar, marcar      - RF-12, RF-15, RF-16, RF-17, RF-21
+    avaliacao (Igor)                responder o questionario         - RF-26, RF-27
+
+  Este arquivo NAO acessa banco e nao conhece o dominio: fala HTTP com a mesma API que o
+  desktop usa (item 8.1.5 e RNF-02). RecursosEstaticosTest verifica que o dominio nem esta no
+  classpath deste modulo -- a garantia e estrutural, nao uma promessa.
+-->
+
+<header>
+  <div class="faixa">
+    <h1>
+      <button type="button" id="ir-para-inicio" class="marca" aria-label="Voltar à lista de eventos">
+        Plataforma de Gestão de Eventos
+      </button>
+    </h1>
+    <div id="identidade" class="identidade">
+      <span id="saudacao" class="saudacao" hidden></span>
+      <!-- Quem entrou vê qual e o seu perfil: sem isso, "nao estou vendo Gestao" fica entre
+           falta de permissao e tela quebrada. -->
+      <span id="perfil" class="etiqueta" hidden></span>
+      <button id="botao-meus-dados" type="button" class="secundario" hidden>Meus dados</button>
+      <button id="botao-sair" type="button" class="secundario" hidden>Sair</button>
+      <button id="botao-entrar" type="button" class="acao">Entrar</button>
+    </div>
+  </div>
+
+  <!--
+    O menu existe para quem entrou, qualquer que seja o perfil: organizador e administrador
+    tambem se inscrevem e marcam presenca. Perfil diz o que a pessoa pode ADMINISTRAR, nao o que
+    ela pode frequentar. Visitante nao tem agenda, entao para ele o menu nao aparece.
+  -->
+  <nav id="menu" class="menu" aria-label="Seções" hidden>
+    <div class="faixa-menu">
+      <button type="button" class="item" data-vista="eventos">Eventos</button>
+      <button type="button" class="item" data-vista="agenda">Minha agenda</button>
+      <button type="button" class="item" data-vista="presenca">Marcar presença</button>
+      <!--
+        Aparece so para ORGANIZADOR e ADMINISTRADOR. Nao e decoracao: quem nao pode administrar
+        nao ganha o item, e se forcar a vista mesmo assim a API recusa cada chamada. A tela
+        esconde o que nao serve; quem PROIBE e o dominio.
+      -->
+      <button type="button" class="item" data-vista="gestao" id="item-gestao" hidden>Gestão</button>
+    </div>
+  </nav>
+</header>
+
+<main>
+  <!-- RNF-07: a mensagem vem escrita da API, em portugues. O site nao reescreve. -->
+  <div id="aviso" class="aviso" role="status" hidden></div>
+
+  <!-- ------------------------------------------------------- RF-10 -->
+  <section id="secao-eventos">
+    <h2>Eventos abertos</h2>
+    <div id="lista-de-eventos" class="eventos">
+      <p class="vazio">Carregando a programação…</p>
+    </div>
+  </section>
+
+  <!-- ------------------------------------------------------- RF-11 e RF-09 -->
+  <section id="secao-programacao" hidden>
+    <!--
+      O "voltar" vem ANTES do conteudo. Ele ja esteve no fim da secao, depois da lista e antes
+      da agenda: numa programacao cheia, era preciso rolar ate o meio da pagina para achar o
+      caminho de volta.
+    -->
+    <button type="button" id="voltar-aos-eventos" class="voltar">← Todos os eventos</button>
+
+    <div class="cabecalho-programacao">
+      <div>
+        <h2 id="titulo-do-evento"></h2>
+        <p class="explicacao" id="resumo-do-evento"></p>
+      </div>
+    </div>
+
+    <div id="dias" class="dias" role="tablist" aria-label="Dias do evento"></div>
+
+    <form id="filtros" class="filtros">
+      <label>Trilha <input type="text" name="trilha" placeholder="Engenharia de Software"></label>
+      <label>Tipo <input type="text" name="tipo" placeholder="Minicurso"></label>
+      <label>Local <input type="text" name="local" placeholder="Laboratório 3"></label>
+      <button type="submit">Filtrar</button>
+      <button type="button" id="limpar-filtros" class="secundario">Limpar</button>
+    </form>
+
+    <div id="lista-de-atividades" class="grade"></div>
+  </section>
+
+  <!-- ------------------------------------------------------- RF-17 -->
+  <section id="secao-agenda" hidden>
+    <h2>Minha agenda</h2>
+    <p class="explicacao">A agenda mostra só o que você confirmou, na ordem em que acontece.</p>
+    <div id="lista-da-agenda" class="agenda"></div>
+  </section>
+
+  <!-- ------------------------------------------------------- RF-21 -->
+  <section id="secao-presenca" hidden>
+    <h2>Marcar presença</h2>
+    <p class="explicacao">Digite o código que aparece na tela da sala.</p>
+
+    <form id="formulario-de-presenca">
+      <!--
+        Uma linha por atividade, agrupadas pelo evento a que pertencem. Era um <select>, e um
+        <select> fechado esconde de quantas atividades voce esta falando: para escolher, era
+        preciso abrir, e para comparar horarios, abrir e lembrar. Aberto em linhas, a escolha e
+        uma leitura so.
+
+        Sao radios de verdade -- teclado, leitor de tela e o `required` do navegador funcionam
+        sem nada escrito por nos.
+      -->
+      <div id="atividades-da-presenca" class="escolha"></div>
+
+      <div class="filtros">
+        <label>Código <input type="text" name="valorDoToken" required placeholder="o que está no QR Code"></label>
+        <!--
+          As opcoes sao montadas conforme o criterio da atividade escolhida (RF-19). Oferecer as
+          tres sempre deixava marcar "Check-in" numa atividade de entrada e saida: o registro era
+          gravado e nao contava para presenca nenhuma -- erro silencioso, o pior tipo.
+        -->
+        <label>Marcação
+          <select name="tipo" id="tipo-de-marcacao"></select>
+        </label>
+        <button type="submit" id="enviar-presenca">Marcar presença</button>
+      </div>
+
+      <p id="recado-da-marcacao" class="explicacao"></p>
+    </form>
+  </section>
+
+  <!-- --------------------------------- RF-04 a RF-08, RF-13, RF-19 a RF-31 -->
+  <!--
+    AS MESMAS FUNCIONALIDADES DO DESKTOP, NO SITE.
+
+    O item 8.1.5 pede duas interfaces sobre a MESMA API, e RNF-02 que se comportem igual. As
+    quatro abas abaixo espelham as quatro abas de `JanelaDoOrganizador`, e GestaoNoSiteTest
+    fica vermelho se alguma capacidade do desktop deixar de existir aqui.
+
+    POR QUE UM SELETOR NO TOPO, E NAO UM POR ABA
+
+    O desktop guarda evento e atividade selecionados entre as abas. Repetir o seletor em cada
+    painel obrigaria a escolher quatro vezes a mesma coisa -- e abriria a chance de as abas
+    discordarem sobre de que atividade se esta falando.
+  -->
+  <section id="secao-gestao" hidden>
+    <h2>Gestão</h2>
+
+    <div class="seletor-gestao">
+      <label>Evento
+        <select id="gestao-evento"><option value="">Carregando…</option></select>
+      </label>
+      <label>Atividade
+        <select id="gestao-atividade"><option value="">—</option></select>
+      </label>
+      <button type="button" id="recarregar-gestao" class="secundario">Recarregar</button>
+    </div>
+
+    <div id="abas-gestao" class="abas" role="tablist" aria-label="Áreas de gestão">
+      <button type="button" class="aba" data-aba="programacao" role="tab">Eventos e programação</button>
+      <button type="button" class="aba" data-aba="frequencia" role="tab">Frequência</button>
+      <button type="button" class="aba" data-aba="avaliacao" role="tab">Avaliação</button>
+      <button type="button" class="aba" data-aba="relatorios" role="tab">Relatórios</button>
+    </div>
+
+    <!-- ......................... RF-04 a RF-08, RF-13, RF-19 -->
+    <div id="painel-programacao" class="painel">
+      <form id="formulario-de-evento" class="cartao-form">
+        <h3>Dados do evento</h3>
+        <!--
+          O MESMO formulario cria e edita: sao a mesma rota em metodos diferentes (POST e PUT) e
+          exatamente os mesmos campos. Dois formularios divergiriam no dia em que um campo novo
+          entrasse so num deles.
+        -->
+        <div class="campos">
+          <label>Título <input type="text" name="titulo" required maxlength="200"></label>
+          <label>Modalidade
+            <select name="modalidade">
+              <option value="PRESENCIAL">Presencial</option>
+              <option value="ONLINE">On-line</option>
+              <option value="HIBRIDO">Híbrido</option>
+            </select>
+          </label>
+          <label>Início <input type="datetime-local" name="inicio" required></label>
+          <label>Fim <input type="datetime-local" name="fim" required></label>
+          <label>Local <input type="text" name="local" maxlength="120" placeholder="Campus Central — UEG"></label>
+          <label>Inscrição
+            <select name="politicaDeInscricao">
+              <option value="EVENTO_COM_ESCOLHA_DE_ATIVIDADES">Escolhendo atividades</option>
+              <option value="POR_ATIVIDADE">Por atividade</option>
+              <option value="EVENTO_INTEIRO">Evento inteiro</option>
+            </select>
+          </label>
+          <label>Cancelar até (horas antes)
+            <input type="number" name="antecedenciaDeCancelamentoEmHoras" min="0" max="8760" placeholder="48">
+          </label>
+        </div>
+        <label class="largo">Descrição
+          <textarea name="descricao" rows="3" maxlength="2000"></textarea>
+        </label>
+
+        <menu class="acoes-form">
+          <button type="submit" id="salvar-evento">Salvar</button>
+          <button type="button" id="novo-evento" class="secundario">Limpar para criar novo</button>
+          <button type="button" id="publicar-evento" class="secundario">Publicar</button>
+          <button type="button" id="encerrar-evento" class="secundario">Encerrar</button>
+        </menu>
+        <p class="explicacao" id="situacao-do-evento"></p>
+      </form>
+
+      <form id="formulario-de-atividade" class="cartao-form">
+        <h3>Nova atividade</h3>
+        <div class="campos">
+          <label>Título <input type="text" name="titulo" required maxlength="200"></label>
+          <label>Tipo <input type="text" name="tipo" required maxlength="60" placeholder="Minicurso"></label>
+          <label>Início <input type="datetime-local" name="inicio" required></label>
+          <label>Fim <input type="datetime-local" name="fim" required></label>
+          <label>Local <input type="text" name="local" required maxlength="120" placeholder="Laboratório 3"></label>
+          <label>Trilha <input type="text" name="trilha" required maxlength="120" placeholder="Engenharia de Software"></label>
+          <label>Categoria <input type="text" name="categoria" maxlength="120" placeholder="Intermediário"></label>
+          <label>Presença
+            <select name="criterioDePresenca">
+              <option value="CHECK_IN_UNICO">Check-in único</option>
+              <option value="ENTRADA_E_SAIDA">Entrada e saída</option>
+              <option value="VALIDACAO_MANUAL">Validação manual</option>
+            </select>
+          </label>
+          <!-- RF-13: em branco significa "sem controle de vagas", que e o padrao. -->
+          <label>Vagas <input type="number" name="limiteDeVagas" min="1" placeholder="sem limite"></label>
+        </div>
+        <menu class="acoes-form">
+          <button type="submit">Cadastrar atividade</button>
+        </menu>
+      </form>
+
+      <h3>Programação do evento</h3>
+      <p class="explicacao">
+        Inclui o que ainda está em rascunho — esta é a lista do organizador, não a pública.
+      </p>
+      <div id="atividades-da-gestao" class="linhas"></div>
+    </div>
+
+    <!-- ......................... RF-20, RF-22, RF-23 -->
+    <div id="painel-frequencia" class="painel" hidden>
+      <div class="cartao-form">
+        <h3>Código da sala</h3>
+        <p class="explicacao">
+          A validade conta a partir da emissão, não do horário da atividade. Numa atividade de
+          entrada e saída, gere um código na entrada e outro perto do fim.
+        </p>
+        <div class="campos">
+          <label>Validade (minutos)
+            <input type="number" id="validade-do-token" min="1" max="1440" value="30">
+          </label>
+        </div>
+        <menu class="acoes-form">
+          <button type="button" id="gerar-token">Gerar código</button>
+        </menu>
+        <p id="token-gerado" class="token" hidden></p>
+      </div>
+
+      <form id="formulario-de-correcao" class="cartao-form">
+        <h3>Lançamento manual</h3>
+        <p class="explicacao">
+          RF-22. O motivo fica registrado junto da marcação: é o que separa correção de
+          adulteração.
+        </p>
+        <div class="campos">
+          <label>Participante <select name="participanteId" required></select></label>
+          <label>Marcação
+            <select name="tipo">
+              <option value="CHECK_IN">Check-in</option>
+              <option value="ENTRADA">Entrada</option>
+              <option value="SAIDA">Saída</option>
+            </select>
+          </label>
+          <label>Motivo
+            <input type="text" name="motivo" required maxlength="200"
+                   placeholder="Leitor de QR Code indisponível">
+          </label>
+        </div>
+        <menu class="acoes-form">
+          <button type="submit">Lançar</button>
+        </menu>
+      </form>
+
+      <h3>Presença na atividade</h3>
+      <div id="lista-de-frequencia" class="linhas"></div>
+    </div>
+
+    <!-- ......................... RF-24, RF-25, RF-28 -->
+    <div id="painel-avaliacao" class="painel" hidden>
+      <form id="formulario-de-questionario" class="cartao-form">
+        <h3>Questionário da atividade</h3>
+        <div class="campos">
+          <label>Título <input type="text" name="titulo" required maxlength="200"></label>
+          <label>Identificação
+            <select name="politicaDeIdentificacao">
+              <option value="ANONIMA">Anônima</option>
+              <option value="IDENTIFICADA">Identificada</option>
+            </select>
+          </label>
+          <label>Reenvio
+            <select name="politicaDeEdicao">
+              <option value="BLOQUEIA_NOVA_TENTATIVA">Uma resposta só</option>
+              <option value="SUBSTITUI_ANTERIOR">A última substitui</option>
+            </select>
+          </label>
+          <label>Abre em <input type="datetime-local" name="janelaInicio" required></label>
+          <label>Fecha em <input type="datetime-local" name="janelaFim" required></label>
+        </div>
+        <label class="largo">Instruções
+          <textarea name="instrucoes" rows="2" maxlength="1000"></textarea>
+        </label>
+
+        <h4>Perguntas</h4>
+        <div id="perguntas-do-questionario" class="linhas"></div>
+        <menu class="acoes-form">
+          <button type="button" id="adicionar-pergunta" class="secundario">Adicionar pergunta</button>
+          <button type="submit">Criar questionário</button>
+        </menu>
+      </form>
+
+      <h3>Resultado consolidado</h3>
+      <p class="explicacao">
+        RF-28 e RN-15: num questionário anônimo o consolidado não diz quem respondeu — nem aqui,
+        nem no desktop, porque quem decide isso é a política, no domínio.
+      </p>
+      <menu class="acoes-form">
+        <button type="button" id="consolidar-evento">Consolidar o evento</button>
+        <button type="button" id="consolidar-atividade" class="secundario">Só a atividade</button>
+      </menu>
+      <div id="consolidacao" class="linhas"></div>
+    </div>
+
+    <!-- ......................... RF-29 a RF-31 -->
+    <div id="painel-relatorios" class="painel" hidden>
+      <menu class="acoes-form">
+        <button type="button" id="relatorio-inscritos">Inscritos do evento</button>
+        <button type="button" id="relatorio-frequencia" class="secundario">Frequência da atividade</button>
+        <!--
+          RF-31. O desktop nao exporta: a rota .csv existia sem nenhum botao que a chamasse.
+          Aqui e um link comum, porque baixar arquivo e exatamente o que <a download> faz -- e
+          porque assim o navegador cuida do nome do arquivo, que a API ja manda no cabecalho.
+        -->
+        <a id="baixar-inscritos" class="secundario como-botao" href="#" download>Baixar inscritos (CSV)</a>
+        <a id="baixar-frequencia" class="secundario como-botao" href="#" download>Baixar frequência (CSV)</a>
+      </menu>
+      <p class="explicacao" id="resumo-do-relatorio"></p>
+      <div id="tabela-do-relatorio" class="linhas"></div>
+    </div>
+  </section>
+</main>
+
+<!-- ------------------------------------------------------- RF-26 e RF-27 -->
+<dialog id="janela-de-avaliacao">
+  <form method="dialog" id="formulario-de-avaliacao">
+    <h2 id="titulo-da-avaliacao">Avaliar</h2>
+    <p id="instrucoes-da-avaliacao" class="explicacao"></p>
+
+    <div id="perguntas-da-avaliacao"></div>
+
+    <p id="erro-da-avaliacao" class="erro" hidden></p>
+
+    <menu>
+      <button type="button" id="cancelar-avaliacao" class="secundario">Fechar</button>
+      <button type="submit" id="enviar-avaliacao">Enviar respostas</button>
+    </menu>
+  </form>
+</dialog>
+
+<!-- ------------------------------------------------------- RF-01, RF-02 e RF-12 -->
+<dialog id="janela-de-acesso">
+  <form method="dialog" id="formulario-de-acesso">
+    <h2 id="titulo-do-acesso">Entrar</h2>
+
+    <label id="campo-nome" hidden>Nome
+      <input type="text" name="nome" autocomplete="name">
+    </label>
+
+    <label>E-mail
+      <input type="email" name="email" required autocomplete="email">
+    </label>
+
+    <label>Senha
+      <input type="password" name="senha" required autocomplete="current-password">
+    </label>
+
+    <p id="erro-do-acesso" class="erro" hidden></p>
+
+    <menu>
+      <button type="button" id="alternar-modo" class="secundario">Não tenho conta</button>
+      <button type="button" id="cancelar-acesso" class="secundario">Cancelar</button>
+      <button type="submit" id="confirmar-acesso">Entrar</button>
+    </menu>
+  </form>
+</dialog>
+
+<!-- ------------------------------------------------------- RF-03 -->
+<dialog id="janela-de-dados">
+  <form method="dialog" id="formulario-de-dados">
+    <h2>Meus dados</h2>
+    <label>Nome <input type="text" name="nome" required autocomplete="name"></label>
+    <label>E-mail <input type="email" name="email" required autocomplete="email"></label>
+
+    <p id="erro-dos-dados" class="erro" hidden></p>
+
+    <menu>
+      <button type="button" id="cancelar-dados" class="secundario">Cancelar</button>
+      <button type="submit">Salvar</button>
+    </menu>
+  </form>
+</dialog>
+
+<footer>
+  <p>
+    UEG — Programação Orientada a Objetos II. Este site consome a mesma API que a interface
+    desktop: é assim que RNF-02 deixa de ser afirmação e vira estrutura.
+  </p>
+</footer>
+
+<script src="app.js"></script>
+<!--
+  As telas de gestao vivem em arquivo proprio: app.js ja passava de mil linhas, e misturar o que
+  o participante ve com o que o organizador administra tornaria as duas coisas mais dificeis de
+  ler. Mesmo cliente HTTP (`chamar`), mesmo `estado`, mesma vista -- so o arquivo e outro.
+-->
+<script src="gestao.js"></script>
+</body>
+</html>

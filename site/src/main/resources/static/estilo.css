@@ -1,0 +1,1092 @@
+/*
+ * Site publico - decisao D-04: CSS puro, sem framework e sem CDN.
+ *
+ * A IDEIA, EM UMA FRASE
+ *
+ *   Uma semana academica e um quadro de horarios que compete por voce. Duas atividades as
+ *   09:00 em salas diferentes, e voce nao pode estar nas duas. O sistema ja sabe disso -- e a
+ *   decisao E-03, que impede a inscricao conflitante. Aqui o conflito e MOSTRADO, em vez de
+ *   avisado depois do clique: os blocos simultaneos aparecem lado a lado, na mesma faixa de
+ *   hora, e o que colide com a sua agenda fica hachurado.
+ *
+ *   Por isso a grade e o heroi da pagina, e nao uma chamada de marketing. Quem abre o site ja
+ *   sabe que o evento existe; o que ele precisa e decidir o que assistir.
+ *
+ * O VERNACULO
+ *
+ *   Caderno universitario quadriculado. A malha de fundo nao e enfeite: e a regua contra a
+ *   qual as horas se alinham. A cor e azul de caneta esferografica, e os numeros das horas sao
+ *   tratados como elemento grafico -- grandes, tabulares, alinhados a direita contra a regua,
+ *   como num quadro de horarios de verdade.
+ *
+ * A DISCIPLINA
+ *
+ *   A ousadia esta gasta num lugar so: a grade. Formularios, dialogos e avisos sao
+ *   deliberadamente quietos.
+ */
+
+:root {
+  /* Papel quadriculado, frio. */
+  --papel: #f4f6fb;
+  --malha: #e3e9f7;
+  --carta: #ffffff;
+
+  /* Azul-noite: e azul de verdade, nao preto tingido. */
+  --tinta: #16233f;
+  --tinta-fraca: #5a678a;
+
+  /* Esferografica. O unico acento. */
+  --caneta: #2b4acb;
+  --caneta-fraca: #dde3fb;
+
+  --confirmado: #0d7a4f;
+  --pendente: #8a5a00;   /* ambar escuro: amarelo puro nao alcanca 4.5:1 sobre papel */
+  --ocupado: #b3261e;
+
+  --regua: 6.5rem;      /* largura da coluna de horas */
+  --slot: 2.75rem;      /* altura de 30 minutos na grade */
+}
+
+* { box-sizing: border-box; }
+
+/*
+ * `hidden` PRECISA ganhar de qualquer `display` deste arquivo.
+ *
+ * O navegador traz `[hidden] { display: none }` na folha dele, mas folha de autor sempre vence
+ * folha de agente do usuario -- entao `label { display: grid }` deixava o campo "Nome" VISIVEL
+ * na janela de entrar, mesmo com o JavaScript marcando `hidden = true`. Quem ia so fazer login
+ * via tres campos e nao sabia o que escrever no primeiro. As abas de dia tinham o mesmo
+ * problema, por causa de `.dias { display: flex }`.
+ *
+ * O `!important` aqui e o uso legitimo dele: `hidden` e uma afirmacao sobre EXISTENCIA na
+ * pagina, e nenhuma regra de aparencia deveria ter voz nisso. Sem esta linha, cada `display:`
+ * novo e uma chance de reintroduzir o mesmo defeito em outro lugar.
+ */
+[hidden] { display: none !important; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  color: var(--tinta);
+  background-color: var(--papel);
+
+  /* A malha. 1rem de passo, alinhada ao ritmo vertical dos blocos. */
+  background-image:
+    linear-gradient(var(--malha) 1px, transparent 1px),
+    linear-gradient(90deg, var(--malha) 1px, transparent 1px);
+  background-size: 1.375rem 1.375rem;
+
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  font-size: 1rem;
+  line-height: 1.55;
+}
+
+/* Numeros tabulares em tudo que e horario: e o que faz a coluna de horas alinhar. */
+time, .hora, .bloco-horario { font-variant-numeric: tabular-nums; }
+
+h1, h2, h3 { margin: 0; line-height: 1.15; font-weight: 650; letter-spacing: -0.015em; }
+h1 { font-size: 1.0625rem; }
+h2 { font-size: 1.75rem; letter-spacing: -0.025em; }
+h3 { font-size: 1.0625rem; }
+
+p { margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+
+/* ------------------------------------------------------------------ cabecalho */
+
+header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgba(244, 246, 251, 0.92);
+  backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--malha);
+}
+
+.faixa {
+  max-width: 74rem;
+  margin: 0 auto;
+  padding: 0.75rem 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/*
+ * O titulo E o botao de inicio. <button> dentro do <h1>, e nao <a href="#">: o site tem uma
+ * URL so, entao um link mentiria sobre o destino e sujaria o historico.
+ */
+.marca {
+  padding: 0.25rem 0;
+  color: var(--tinta);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.marca::before {
+  content: "";
+  width: 0.9375rem;
+  height: 0.9375rem;
+  flex: none;
+  align-self: center;
+  /* Quatro celulas: a propria malha, virada em marca. */
+  background:
+    linear-gradient(var(--caneta) 0 0) 0 0 / 45% 45%,
+    linear-gradient(var(--caneta) 0 0) 100% 0 / 45% 45%,
+    linear-gradient(var(--caneta) 0 0) 0 100% / 45% 45%,
+    linear-gradient(var(--tinta) 0 0) 100% 100% / 45% 45%;
+  background-repeat: no-repeat;
+}
+
+.marca:hover { color: var(--caneta); }
+
+.identidade { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.saudacao { font-size: 0.875rem; color: var(--tinta-fraca); }
+
+/*
+ * A etiqueta de perfil.
+ *
+ * As tres intensidades acompanham quantas pessoas tem cada perfil: participante e a maioria e
+ * fica discreto, administrador e a excecao e fica solido. Quem administra precisa LEMBRAR que
+ * esta administrando -- e o unico dos tres que apaga evento dos outros.
+ *
+ * A cor nao carrega a informacao sozinha: a etiqueta diz "Organizador" por escrito. Quem nao
+ * distingue as cores le a mesma coisa que todo mundo.
+ */
+.etiqueta {
+  font-size: 0.6875rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  padding: 0.1875rem 0.4375rem;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.etiqueta-participante {
+  background: var(--malha);
+  color: var(--tinta-fraca);
+}
+
+.etiqueta-organizador {
+  background: var(--caneta-fraca);
+  border-color: var(--caneta);
+  color: var(--caneta);
+}
+
+.etiqueta-administrador {
+  background: var(--caneta);
+  color: #fff;
+}
+
+/*
+ * O menu do participante.
+ *
+ * Segunda linha do cabecalho, e nao dentro da faixa de identidade: sao coisas de natureza
+ * diferente -- uma diz ONDE voce esta, a outra QUEM voce e. Misturadas, "Sair" viraria mais um
+ * destino, e um clique errado ali custa a sessao.
+ *
+ * O item ativo e marcado por uma linha embaixo, na cor da caneta. Nao e so cor: `aria-current`
+ * diz a mesma coisa a quem navega por leitor de tela, e quem nao enxerga a cor ainda ve a
+ * linha.
+ */
+.menu { border-top: 1px solid var(--malha); }
+
+.faixa-menu {
+  max-width: 74rem;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+}
+
+.item {
+  padding: 0.6875rem 0.875rem;
+  border-bottom: 2px solid transparent;
+  color: var(--tinta-fraca);
+  font-size: 0.9375rem;
+  font-weight: 550;
+  white-space: nowrap;
+  transition: color .12s ease, border-color .12s ease;
+}
+
+.item:hover { color: var(--caneta); }
+.item.ativo { color: var(--tinta); border-bottom-color: var(--caneta); }
+.item:focus-visible { outline: 2px solid var(--caneta); outline-offset: -2px; }
+
+/* ------------------------------------------------------------------ corpo */
+
+main {
+  max-width: 74rem;
+  margin: 0 auto;
+  padding: 1.75rem 1.25rem 5rem;
+}
+
+section { margin-bottom: 3rem; }
+section:last-child { margin-bottom: 0; }
+
+.explicacao {
+  max-width: 58ch;
+  font-size: 0.9375rem;
+  color: var(--tinta-fraca);
+  margin-top: 0.375rem;
+}
+
+.vazio {
+  padding: 2rem 0;
+  color: var(--tinta-fraca);
+  max-width: 48ch;
+}
+
+/* ------------------------------------------------------------------ eventos */
+
+/*
+ * As modalidades ficam LADO A LADO.
+ *
+ * A escolha de quem chega e ir ate o campus ou assistir de casa; empilhadas, comparar as duas
+ * exigia rolar de uma ate a outra. `auto-fit` com um minimo de 22rem resolve os tres casos sem
+ * media query: duas modalidades dividem a largura, tres cabem em telas largas, e abaixo de
+ * ~46rem tudo vira uma coluna so -- que e o certo no celular, onde nao ha o que comparar de
+ * relance.
+ */
+.eventos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+  gap: 1.5rem 1.75rem;
+  margin-top: 1.5rem;
+  align-items: start;
+}
+
+.grupo-coluna { margin: 0; display: grid; gap: 0.875rem; align-content: start; }
+.pilha { display: grid; gap: 0.875rem; }
+
+/* A agenda e uma lista, nao uma comparacao: continua empilhada. */
+.agenda { display: grid; gap: 0.875rem; margin-top: 1.5rem; }
+
+/*
+ * O cartao do evento nao e um card generico: ele e uma ficha, com a lombada em caneta a
+ * esquerda -- a marca de quem ja separou aquilo no caderno.
+ */
+.ficha {
+  color: var(--tinta);
+  display: grid;
+  grid-template-columns: 0.25rem 1fr;
+  background: var(--carta);
+  border: 1px solid var(--malha);
+  overflow: hidden;
+  text-align: left;
+  padding: 0;
+  width: 100%;
+}
+
+.ficha::before { content: ""; background: var(--caneta); }
+.ficha.rascunho::before { background: var(--tinta-fraca); }
+
+.ficha > div { padding: 1.125rem 1.25rem; display: grid; gap: 0.375rem; }
+
+/* As acoes da agenda: lado a lado, com respiro acima. */
+.ficha footer { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem; }
+
+/*
+ * O cartao inteiro e clicavel, entao ele e um <button>. O que ele NAO faz e parecer um: a cor
+ * do texto e a do corpo da pagina, e o hover mexe so na borda e na lombada -- nunca no fundo,
+ * porque repintar o fundo apagaria todo o conteudo escrito por cima.
+ */
+/*
+ * So a ficha do CATALOGO e clicavel -- ela abre o evento. A da agenda usa o mesmo desenho, mas
+ * nao leva a lugar nenhum: quem age ali sao os dois botoes dentro dela. Por isso o cursor de
+ * mao e o realce de hover ficam restritos a <button>. Um cartao que parece clicavel e nao
+ * responde ao clique e lido como quebrado, e estava.
+ */
+button.ficha { cursor: pointer; }
+button.ficha:hover { border-color: var(--caneta); }
+button.ficha:hover .ficha-titulo { color: var(--caneta); }
+button.ficha:focus-visible { outline: 2px solid var(--caneta); outline-offset: 2px; }
+
+/*
+ * O NOME vem primeiro e grande.
+ *
+ * A primeira versao punha a data em 1.375rem colorida e o titulo em 1.0625rem: o nome do evento
+ * virava legenda da data. Hierarquia invertida -- e o usuario leu o cartao como "sem titulo",
+ * que e exatamente o que uma hierarquia invertida produz.
+ */
+.ficha-titulo {
+  color: var(--tinta);
+  transition: color .12s ease;
+  font-size: 1.375rem;
+  letter-spacing: -0.025em;
+  max-width: 34ch;
+}
+
+.ficha-quando {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--caneta);
+}
+
+.ficha-onde { font-size: 0.9375rem; color: var(--tinta-fraca); }
+.ficha-descricao { font-size: 0.9375rem; max-width: 62ch; color: var(--tinta-fraca); }
+
+/*
+ * Onde o evento acontece e a primeira decisao de quem escolhe -- da para ir ate o campus, ou
+ * precisa ser de casa? Por isso a modalidade agrupa a lista, com o titulo do grupo ancorado numa
+ * linha que atravessa a largura.
+ */
+.grupo {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  font-size: 1rem;
+  color: var(--tinta-fraca);
+  margin: 0;
+}
+.grupo::after { content: ""; flex: 1; height: 1px; background: var(--malha); }
+
+/* O que tem dentro do evento, na ordem em que acontece. */
+.programacao-resumida {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0.75rem 0 0;
+  border-top: 1px dashed var(--malha);
+  display: grid;
+  gap: 0.25rem;
+}
+
+.programacao-resumida li {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr;
+  gap: 0.75rem;
+  font-size: 0.9375rem;
+  align-items: baseline;
+}
+
+.resumo-hora {
+  color: var(--caneta);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.875rem;
+}
+
+.resumo-titulo { color: var(--tinta); }
+
+.sem-programacao {
+  display: block;
+  color: var(--tinta-fraca);
+  font-size: 0.875rem;
+}
+
+/* ------------------------------------------------------------------ programacao */
+
+.cabecalho-programacao {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.voltar {
+  padding: 0.25rem 0;
+  color: var(--tinta-fraca);
+  font-size: 0.9375rem;
+  margin-bottom: 0.75rem;
+}
+.voltar:hover { color: var(--caneta); }
+
+/* Os dias sao a navegacao da grade. Nao sao abas de um formulario: sao paginas do caderno. */
+.dias { display: flex; gap: 0.25rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
+
+.dia {
+  border-bottom: 2px solid transparent;
+  padding: 0.5rem 0.875rem 0.4375rem;
+  color: var(--tinta-fraca);
+  transition: color .12s ease, border-color .12s ease;
+  display: grid;
+  gap: 0.0625rem;
+  justify-items: start;
+  line-height: 1.2;
+}
+
+.dia b { font-size: 1.25rem; font-weight: 650; letter-spacing: -0.02em; }
+.dia span { font-size: 0.75rem; }
+
+.dia[aria-selected="true"] { color: var(--tinta); border-bottom-color: var(--caneta); }
+.dia:hover { color: var(--caneta); }
+.dia:focus-visible { outline: 2px solid var(--caneta); outline-offset: 2px; }
+
+/* --- a grade: o heroi --- */
+
+/*
+ * Uma grade so, com a regua e os trilhos nas MESMAS linhas.
+ *
+ * A primeira versao tinha duas grades irmas -- coluna de horas e coluna de blocos -- com altura
+ * de linha fixa. Alinhava, e cortava: um bloco de uma hora nao cabia em duas linhas de 2,75rem,
+ * e o botao de inscrever sumia sob `overflow: hidden`. Com uma grade so, `grid-auto-rows:
+ * minmax(slot, auto)` deixa a linha crescer quando o conteudo exige, e a hora cresce junto --
+ * porque esta na mesma linha, e nao numa coluna paralela que precisaria ser sincronizada.
+ */
+.grade {
+  position: relative;
+  display: grid;
+  grid-auto-rows: minmax(var(--slot), auto);
+  column-gap: 0.5rem;
+}
+
+/*
+ * A hora alinhada a direita, contra a regua. Meia hora nao recebe numero -- so a marca -- para
+ * que a coluna nao vire uma lista de numeros.
+ */
+/*
+ * A hora alinhada a direita, contra a regua, e puxada para cima para sentar NA linha -- como
+ * num quadro de horarios, onde o numero marca o comeco da faixa e nao o meio dela.
+ */
+.hora {
+  grid-column: 1;
+  text-align: right;
+  padding: 0 0.875rem 0 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--tinta-fraca);
+  letter-spacing: -0.02em;
+  border-right: 1px solid var(--malha);
+  border-top: 1px solid var(--malha);
+  line-height: 1;
+}
+
+.hora > span { display: block; position: relative; top: -0.55em; background: var(--papel); }
+
+/* Meia hora nao recebe numero: so a marca, para a coluna nao virar uma lista de numeros. */
+.hora.meia { border-right-style: dashed; border-top-style: dotted; }
+.hora.meia > span { font-size: 0; }
+
+.bloco {
+  position: relative;
+  margin: 0 0 0.375rem;
+  padding: 0.75rem 0.875rem;
+  background: var(--carta);
+  border: 1px solid var(--caneta-fraca);
+  border-left: 3px solid var(--caneta);
+  display: grid;
+  gap: 0.25rem;
+  align-content: start;
+  min-width: 0;
+}
+
+.bloco h3 { font-size: 1rem; }
+
+.bloco-horario {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--caneta);
+}
+
+.bloco-onde { font-size: 0.8125rem; color: var(--tinta-fraca); }
+.bloco-quem { font-size: 0.8125rem; color: var(--tinta-fraca); }
+
+.bloco footer {
+  margin-top: auto;
+  padding-top: 0.5rem;
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* Já é seu: a lombada vira verde e o bloco ganha a marca de conferido. */
+.bloco.meu { border-left-color: var(--confirmado); background: #f4fbf7; }
+.bloco.meu .bloco-horario { color: var(--confirmado); }
+
+/*
+ * Conflito. A hachura diz "esse horario ja esta tomado" antes de qualquer clique -- e a
+ * decisao E-03 aparecendo na tela, em vez de virar mensagem de erro depois.
+ */
+.bloco.ocupado {
+  border-left-color: var(--ocupado);
+  background-image: repeating-linear-gradient(
+    -45deg, transparent 0 6px, rgba(179, 38, 30, 0.06) 6px 12px);
+}
+.bloco.ocupado h3, .bloco.ocupado .bloco-onde { color: var(--tinta-fraca); }
+
+.aviso-conflito {
+  font-size: 0.8125rem;
+  color: var(--ocupado);
+  display: block;
+}
+
+.etiqueta {
+  font-size: 0.75rem;
+  color: var(--tinta-fraca);
+  border: 1px solid var(--malha);
+  padding: 0.0625rem 0.4375rem;
+  border-radius: 999px;
+}
+
+.vagas { font-size: 0.8125rem; color: var(--ocupado); font-weight: 600; }
+
+/* ------------------------------------------------------------------ botoes */
+
+/*
+ * POR QUE `button` E UM RESET, E NAO O BOTAO PRIMARIO.
+ *
+ * A primeira versao deste arquivo estilizava o elemento: `button { background: caneta;
+ * color: #fff }`. Isso assume que todo <button> da pagina e uma acao primaria -- e nao e. A
+ * ficha do evento, as abas de dia, o "voltar" e a marca do cabecalho sao <button> por
+ * acessibilidade (sao clicaveis e precisam de teclado), mas nao devem parecer botoes.
+ *
+ * O estrago foi exatamente o que um seletor de tipo costuma causar: cada um desses sobrescrevia
+ * `background`, nenhum lembrava de sobrescrever `color`, e nenhum redefinia `background` no
+ * proprio `:hover`. Resultado: titulo BRANCO sobre cartao BRANCO, invisivel ate o mouse passar
+ * -- e, ao passar, o cartao inteiro virava azul e o resto do texto sumia.
+ *
+ * Agora o elemento so reseta. A aparencia de acao vem de `.acao`, e de `[type="submit"]`, que e
+ * sempre a acao primaria do seu formulario. Quem nao pede nenhuma das duas herda a cor do texto
+ * ao redor, que e o comportamento seguro.
+ */
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  text-align: inherit;
+}
+
+button:focus-visible { outline: 2px solid var(--caneta); outline-offset: 2px; }
+button:disabled { cursor: not-allowed; }
+
+/* --- a acao --- */
+
+.acao, button[type="submit"] {
+  border: 1px solid var(--caneta);
+  background: var(--caneta);
+  color: #fff;
+  padding: 0.4375rem 0.875rem;
+  font-size: 0.9375rem;
+  font-weight: 550;
+  transition: background-color .12s ease, border-color .12s ease, color .12s ease;
+}
+
+.acao:hover, button[type="submit"]:hover { background: #2340b4; border-color: #2340b4; }
+.acao:focus-visible, button[type="submit"]:focus-visible { outline-color: var(--tinta); }
+
+.acao:disabled, button[type="submit"]:disabled {
+  background: var(--malha);
+  border-color: var(--malha);
+  color: var(--tinta-fraca);
+}
+
+.secundario {
+  border: 1px solid var(--caneta);
+  background: none;
+  color: var(--caneta);
+  padding: 0.4375rem 0.875rem;
+  font-size: 0.9375rem;
+  font-weight: 550;
+  transition: background-color .12s ease, color .12s ease;
+}
+
+.secundario:hover { background: var(--caneta-fraca); }
+
+.discreto {
+  border: 1px solid var(--malha);
+  background: none;
+  color: var(--tinta-fraca);
+  padding: 0.4375rem 0.875rem;
+  font-size: 0.9375rem;
+  font-weight: 550;
+  transition: border-color .12s ease, color .12s ease;
+}
+
+.discreto:hover { border-color: var(--ocupado); color: var(--ocupado); }
+
+/* ------------------------------------------------------------------ formularios */
+
+.filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+  padding: 1rem 1.125rem;
+  background: var(--carta);
+  border: 1px solid var(--malha);
+  margin-bottom: 1.25rem;
+}
+
+/*
+ * O rotulo de campo -- e SO ele.
+ *
+ * `label` como seletor de tipo ja era um risco: no site ele embrulha duas coisas de natureza
+ * diferente, um campo de formulario e uma linha selecionavel da lista de presenca. Uma delas e
+ * cinza e pequena, a outra e uma linha de tabela. Decidir isso pelo elemento obriga a segunda a
+ * desfazer o que a primeira impos -- e foi assim que o campo "Nome" ficou visivel mesmo com
+ * `hidden`, porque `display: grid` vindo daqui vencia a folha do navegador.
+ *
+ * Agora quem pede a aparencia de rotulo e o contexto: formulario de filtro e dialogo.
+ */
+.filtros label, dialog label, .campo,
+.seletor-gestao label, .campos label, .largo, .campo-inline {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--tinta-fraca);
+}
+
+/*
+ * So os campos de DIGITAR. Antes era `input, select`, o que alcancava tambem
+ * `input[type=radio]` -- e cada radio da lista de presenca virava uma caixa com borda, fundo e
+ * padding no lugar de um circulo. Radio e checkbox sao desenhados pelo navegador; estilo de
+ * caixa de texto neles nao acrescenta nada e destroi a forma.
+ */
+input:not([type="radio"]):not([type="checkbox"]), select, textarea {
+  padding: 0.4375rem 0.5625rem;
+  border: 1px solid var(--malha);
+  background: var(--carta);
+  min-width: 9rem;
+}
+
+/* A caixa de texto herda a fonte do corpo; sem isto o navegador impoe monoespacada. */
+textarea { font: inherit; color: inherit; width: 100%; resize: vertical; }
+
+input:not([type="radio"]):not([type="checkbox"]):focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--caneta);
+  outline-offset: -1px;
+  border-color: var(--caneta);
+}
+
+/* --- as atividades da agenda, em linhas dentro do cartao do evento --- */
+
+.itens-agenda {
+  list-style: none;
+  margin: 0.625rem 0 0;
+  padding: 0.75rem 0 0;
+  border-top: 1px dashed var(--malha);
+  display: grid;
+  gap: 0.125rem;
+}
+
+.linha-agenda {
+  display: grid;
+  grid-template-columns: 9.5rem 1fr auto auto;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.4375rem 0;
+  font-size: 0.9375rem;
+}
+
+.linha-agenda + .linha-agenda { border-top: 1px dashed var(--malha); }
+
+.acoes-linha { display: flex; gap: 0.375rem; align-self: center; }
+.acoes-linha button { padding: 0.25rem 0.625rem; font-size: 0.8125rem; }
+
+/* --- o selo de marcacao, na linha de presenca --- */
+
+/*
+ * COR E PALAVRA, nunca so cor.
+ *
+ * Quem nao distingue verde de amarelo -- cerca de 8% dos homens -- leria tres bolinhas iguais.
+ * O texto carrega o estado; a cor so acelera a leitura de quem a enxerga. E a mesma razao pela
+ * qual o item ativo do menu tem linha embaixo alem da cor.
+ */
+.selo {
+  justify-self: end;
+  align-self: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.selo.marcado { color: var(--confirmado); background: #f1fbf6; }
+.selo.parcial { color: var(--pendente); background: #fdf7ec; }
+.selo.pendente { color: var(--pendente); background: #fdf7ec; }
+.selo.encerrado { color: var(--tinta-fraca); background: var(--papel); }
+.selo.desconhecido { color: var(--tinta-fraca); background: var(--papel); border-style: dashed; }
+
+/* --- escolher a atividade, em linhas --- */
+
+.escolha {
+  display: grid;
+  gap: 0;
+  margin-bottom: 1.25rem;
+  background: var(--carta);
+  border: 1px solid var(--malha);
+}
+
+.escolha .grupo {
+  padding: 0.75rem 1rem 0.5rem;
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.escolha .grupo:not(:first-child) { border-top: 1px solid var(--malha); margin-top: 0.25rem; }
+
+/*
+ * A linha inteira e o alvo do clique, porque e um <label> envolvendo o radio -- acertar um
+ * circulo de 1rem com o dedo e pior do que acertar a linha toda.
+ */
+.linha-escolha {
+  display: grid;
+  grid-template-columns: auto 7rem 1fr auto auto;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.5625rem 1rem;
+  cursor: pointer;
+  font-size: 0.9375rem;
+  color: var(--tinta);
+  border-top: 1px dashed var(--malha);
+}
+
+.linha-escolha:hover { background: var(--papel); }
+.linha-escolha:has(input:checked) { background: var(--caneta-fraca); }
+.linha-escolha:has(input:focus-visible) { outline: 2px solid var(--caneta); outline-offset: -2px; }
+
+.linha-escolha input { accent-color: var(--caneta); margin: 0; align-self: center; }
+
+.linha-hora {
+  color: var(--caneta);
+  font-weight: 600;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.linha-titulo { font-weight: 550; }
+.linha-onde { color: var(--tinta-fraca); font-size: 0.875rem; text-align: right; }
+
+.escolha .vazio { padding: 1.25rem 1rem; }
+
+/* ------------------------------------------------------------------ avisos */
+
+.aviso {
+  position: fixed;
+  left: 50%;
+  bottom: 1.5rem;
+  transform: translateX(-50%);
+  z-index: 40;
+  max-width: min(34rem, calc(100vw - 2rem));
+  padding: 0.75rem 1.125rem;
+  background: var(--tinta);
+  color: #fff;
+  font-size: 0.9375rem;
+  box-shadow: 0 6px 24px rgba(22, 35, 63, .22);
+}
+
+.aviso.erro { background: var(--ocupado); }
+.erro { color: var(--ocupado); font-size: 0.875rem; }
+
+/* ------------------------------------------------------------------ dialogos */
+
+dialog {
+  border: 1px solid var(--malha);
+  border-top: 3px solid var(--caneta);
+  padding: 1.5rem;
+  max-width: 32rem;
+  width: calc(100vw - 2rem);
+  background: var(--carta);
+  color: var(--tinta);
+}
+
+dialog::backdrop { background: rgba(22, 35, 63, .38); }
+dialog form { display: grid; gap: 0.875rem; }
+dialog menu { display: flex; gap: 0.5rem; justify-content: flex-end; margin: 0.5rem 0 0; padding: 0; }
+
+.pergunta { gap: 0.25rem; margin-bottom: 0.875rem; }
+.pergunta span { font-weight: 600; font-size: 0.9375rem; color: var(--tinta); }
+.pergunta small { color: var(--tinta-fraca); }
+#perguntas-da-avaliacao { max-height: 52vh; overflow-y: auto; }
+
+/* ------------------------------------------------------------------ rodape */
+
+/*
+ * O rodape DA PAGINA. `footer p` sem escopo alcancava qualquer <p> dentro de qualquer <footer>
+ * -- e os cartoes e os blocos da grade tem <footer> de acoes. Nenhum deles tem <p> hoje; o dia
+ * em que tivesse, herdaria `padding: 1.25rem` e `max-width: 68ch` sem nenhum aviso.
+ */
+body > footer {
+  border-top: 1px solid var(--malha);
+  margin-top: 3rem;
+}
+
+body > footer p {
+  max-width: 74rem;
+  margin: 0 auto;
+  padding: 1.25rem;
+  font-size: 0.8125rem;
+  color: var(--tinta-fraca);
+  max-width: 68ch;
+}
+
+/* ------------------------------------------------------------------ telas estreitas */
+
+@media (max-width: 46rem) {
+  :root { --regua: 3.25rem; --slot: 2.5rem; }
+
+  h2 { font-size: 1.375rem; }
+  main { padding: 1.25rem 0.875rem 4rem; }
+
+  .hora { font-size: 0.9375rem; padding-right: 0.5rem; }
+
+  .eventos { grid-template-columns: 1fr; gap: 1.75rem; }
+
+  /* No celular as linhas quebram: hora e titulo em cima, local e acoes embaixo. */
+  .linha-agenda { grid-template-columns: 1fr auto; row-gap: 0.25rem; }
+  .linha-agenda .linha-hora { grid-column: 1 / -1; }
+  .linha-agenda .linha-titulo { grid-column: 1 / -1; }
+  .linha-agenda .linha-onde { text-align: left; }
+
+  /* No celular a linha vira duas: hora e titulo em cima, local embaixo. */
+  .linha-escolha { grid-template-columns: auto 6rem 1fr; row-gap: 0.25rem; }
+  .linha-escolha .linha-onde { grid-column: 2 / 3; text-align: left; }
+  .linha-escolha .selo { grid-column: 3 / -1; justify-self: start; }
+  .ficha-titulo { font-size: 1.1875rem; }
+  .programacao-resumida li { grid-template-columns: 4.5rem 1fr; gap: 0.5rem; font-size: 0.875rem; }
+  .filtros { padding: 0.875rem; }
+  input, select { min-width: 0; width: 100%; }
+  .filtros label, dialog label { width: 100%; }
+  .filtros button { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+
+
+/* ==================================================================
+ * GESTAO -- as quatro abas do desktop, no navegador
+ *
+ * O desenho e deliberadamente o MESMO do resto do site: mesma paleta, mesmos botoes, mesma
+ * caixa branca sobre papel quadriculado. Uma area administrativa com linguagem visual propria
+ * pareceria outro produto, e quem administra tambem se inscreve -- e a mesma pessoa trocando de
+ * chapeu, nao outra pessoa.
+ *
+ * A unica licenca e a DENSIDADE: aqui se compara e se preenche, entao os campos ficam mais
+ * juntos do que na parte publica, onde se le.
+ * ================================================================== */
+
+.seletor-gestao {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+  padding: 0.875rem 1.125rem;
+  background: var(--carta);
+  border: 1px solid var(--malha);
+  margin-bottom: 0.75rem;
+}
+
+.seletor-gestao label { flex: 1 1 16rem; }
+.seletor-gestao select { width: 100%; }
+
+/* --- as abas --- */
+
+/*
+ * Sao abas de verdade: a mesma gramatica visual do menu do topo (sublinhado no ativo), um nivel
+ * abaixo. Repetir o padrao custa nada e poupa o leitor de aprender dois jeitos de dizer "voce
+ * esta aqui".
+ */
+.abas {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--malha);
+  margin-bottom: 1.25rem;
+}
+
+.aba {
+  padding: 0.5625rem 0.875rem;
+  border-bottom: 2px solid transparent;
+  color: var(--tinta-fraca);
+  font-size: 0.9375rem;
+  font-weight: 550;
+  white-space: nowrap;
+  transition: color .12s ease, border-color .12s ease;
+}
+
+.aba:hover { color: var(--caneta); }
+.aba.ativo { color: var(--tinta); border-bottom-color: var(--caneta); }
+.aba:focus-visible { outline: 2px solid var(--caneta); outline-offset: -2px; }
+
+.painel > h3 { margin: 1.75rem 0 0.375rem; }
+.painel > h3:first-child { margin-top: 0; }
+
+/* --- os formularios --- */
+
+.cartao-form {
+  background: var(--carta);
+  border: 1px solid var(--malha);
+  padding: 1.125rem 1.25rem 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.cartao-form h3 { margin: 0 0 0.25rem; }
+.cartao-form h4 { margin: 1.125rem 0 0.5rem; font-size: 0.9375rem; }
+.cartao-form .explicacao { margin: 0 0 0.875rem; }
+
+/*
+ * `auto-fit` com minimo de 12rem: em tela larga os campos ficam lado a lado, e em telefone a
+ * mesma regra os empilha sem media query nenhuma. Nao ha numero de colunas escrito em lugar
+ * algum -- quem decide e a largura disponivel.
+ */
+.campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.campos input, .campos select { width: 100%; min-width: 0; }
+.largo { display: grid; gap: 0.25rem; }
+
+/*
+ * `menu` traz recuo e marcador da folha do navegador. Sem zerar, toda barra de acoes nasce
+ * empurrada uns 40px para a direita, e o alinhamento com os campos acima se perde.
+ */
+.acoes-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.875rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* --- as linhas --- */
+
+.linhas { display: grid; gap: 0.5rem; }
+
+.linha-gestao {
+  background: var(--carta);
+  border: 1px solid var(--malha);
+  padding: 0.75rem 0.9375rem;
+  display: grid;
+  gap: 0.625rem;
+}
+
+.linha-identificacao { display: grid; gap: 0.125rem; }
+.linha-detalhe { font-size: 0.8125rem; color: var(--tinta-fraca); }
+
+.linha-acoes { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; }
+.linha-acao { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end; }
+
+.campo-inline { font-size: 0.75rem; }
+.campo-inline input, .campo-inline select { min-width: 7rem; }
+.par-de-campos { display: flex; gap: 0.5rem; align-items: flex-end; }
+
+.linha-pergunta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: flex-end;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--malha);
+  background: var(--papel);
+}
+
+.linha-pergunta .pergunta-enunciado { min-width: 16rem; }
+.linha-pergunta .pergunta-tamanho,
+.linha-pergunta .pergunta-minimo,
+.linha-pergunta .pergunta-maximo { min-width: 5rem; }
+
+/* --- o codigo da sala --- */
+
+/*
+ * O valor do token e para ser LIDO EM VOZ ALTA numa sala, ou digitado por quem esta longe do
+ * projetor. Por isso monoespacado e grande: e o unico lugar do site onde a forma de cada
+ * caractere importa mais do que a elegancia do conjunto -- `l`, `1` e `I` precisam ser
+ * distinguiveis a tres metros.
+ */
+.token {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: baseline;
+  margin: 0.875rem 0 0;
+}
+
+.token-valor {
+  font-family: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--tinta);
+  background: var(--caneta-fraca);
+  padding: 0.25rem 0.625rem;
+  user-select: all;
+}
+
+.token-prazo { font-size: 0.8125rem; color: var(--tinta-fraca); }
+
+/* --- as tabelas dos relatorios --- */
+
+/*
+ * A tabela e a UNICA coisa do site autorizada a rolar na horizontal, e so dentro desta caixa:
+ * um relatorio de cinco colunas nao cabe num telefone, e espremer as colunas ate caber torna o
+ * relatorio ilegivel em toda largura para resolver uma so.
+ */
+.rolagem { overflow-x: auto; border: 1px solid var(--malha); background: var(--carta); }
+
+.tabela { border-collapse: collapse; width: 100%; font-size: 0.875rem; }
+
+.tabela th, .tabela td {
+  text-align: left;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--malha);
+  white-space: nowrap;
+}
+
+.tabela th {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--tinta-fraca);
+  background: var(--papel);
+  position: sticky;
+  top: 0;
+}
+
+.tabela tbody tr:last-child td { border-bottom: 0; }
+
+/*
+ * O consolidado e a excecao ao `nowrap`.
+ *
+ * `ResumoDaPergunta.apresentacaoTextual()` devolve varias linhas -- a media, e depois uma linha
+ * por ponto da escala. Numa celula `nowrap` isso vira uma tira horizontal unica: o resumo existe,
+ * e ilegivel. `pre-line` respeita as quebras que o dominio escreveu e ainda quebra o que passar
+ * da largura.
+ *
+ * A regra e presa a `.linha-gestao` porque so a consolidacao mora dentro de um: as tabelas de
+ * relatorio sao dados de uma linha por celula, e la o `nowrap` e que esta certo.
+ */
+.linha-gestao .tabela td { white-space: pre-line; vertical-align: top; }
+.linha-gestao .tabela td:first-child { white-space: normal; min-width: 12rem; }
+
+/* --- o link que baixa --- */
+
+/*
+ * E uma ancora, nao um botao: baixar arquivo e navegacao, e a API ja manda o nome no cabecalho.
+ * Mas ele fica ao lado de dois botoes, entao veste a mesma roupa -- parecer diferente sugeriria
+ * que faz algo de outra natureza.
+ */
+.como-botao {
+  display: inline-block;
+  text-decoration: none;
+  line-height: 1.2;
+}
+
+/* Sem evento escolhido nao ha o que baixar. Cinza e inerte diz isso melhor que um erro depois. */
+.desligado {
+  border-color: var(--malha);
+  color: var(--tinta-fraca);
+  pointer-events: none;
+}

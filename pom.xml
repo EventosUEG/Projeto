@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>br.ueg</groupId>
+    <artifactId>plataforma-eventos</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
+
+    <!--
+        Arquitetura hexagonal (ROO-09, item 8.1 do documento de requisitos).
+        A dependencia aponta sempre para dentro:
+
+            api  ─┐
+                  ├─> aplicacao ─> dominio
+            desktop ┘
+
+        site  serve arquivos estaticos e consome a api por HTTP (decisao D-04);
+              nao depende de nenhum modulo Java.
+    -->
+    <modules>
+        <module>dominio</module>
+        <module>aplicacao</module>
+        <module>infraestrutura</module>
+        <module>api</module>
+        <module>desktop</module>
+        <module>site</module>
+    </modules>
+
+    <properties>
+        <maven.compiler.release>21</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <junit.jupiter.version>5.11.3</junit.jupiter.version>
+        <surefire.version>3.5.2</surefire.version>
+        <execplugin.version>3.6.4</execplugin.version>
+        <mariadb.version>3.5.1</mariadb.version>
+        <javalin.version>6.4.0</javalin.version>
+        <jackson.version>2.18.2</jackson.version>
+        <slf4j.version>2.0.16</slf4j.version>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>br.ueg</groupId>
+                <artifactId>dominio</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>br.ueg</groupId>
+                <artifactId>aplicacao</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>br.ueg</groupId>
+                <artifactId>infraestrutura</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- Os testes de contrato das portas, reusados pelos adaptadores JDBC. -->
+            <dependency>
+                <groupId>br.ueg</groupId>
+                <artifactId>aplicacao</artifactId>
+                <version>${project.version}</version>
+                <type>test-jar</type>
+                <scope>test</scope>
+            </dependency>
+            <!-- O BancoDeTeste, reusado pelo teste de cadeia completa da `api`. -->
+            <dependency>
+                <groupId>br.ueg</groupId>
+                <artifactId>infraestrutura</artifactId>
+                <version>${project.version}</version>
+                <type>test-jar</type>
+                <scope>test</scope>
+            </dependency>
+
+            <!-- Adaptadores de saida e de entrada. Nenhuma destas chega a `dominio`
+                 ou a `aplicacao`: os dois modulos de dentro so dependem de JUnit. -->
+            <dependency>
+                <groupId>org.mariadb.jdbc</groupId>
+                <artifactId>mariadb-java-client</artifactId>
+                <version>${mariadb.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.javalin</groupId>
+                <artifactId>javalin</artifactId>
+                <version>${javalin.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.fasterxml.jackson.core</groupId>
+                <artifactId>jackson-databind</artifactId>
+                <version>${jackson.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.slf4j</groupId>
+                <artifactId>slf4j-simple</artifactId>
+                <version>${slf4j.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.junit.jupiter</groupId>
+                <artifactId>junit-jupiter</artifactId>
+                <version>${junit.jupiter.version}</version>
+                <scope>test</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <version>${surefire.version}</version>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+
+        <plugins>
+            <!--
+                exec:java invocado no reator com -am roda em TODO modulo selecionado,
+                inclusive neste pom agregador, que nao tem classe principal e faria o
+                comando falhar. Precisa estar em <plugins>, e nao em <pluginManagement>:
+                configuracao gerenciada nao alcanca goal chamado direto da linha de
+                comando: so a versao alcanca. Aqui ele nasce desligado e e herdado
+                assim por todos os modulos; `api` e `desktop` o religam.
+
+                AS DUAS LINHAS DE <configuration> SAO NECESSARIAS, E O SKIP SOZINHO NAO BASTA.
+                A partir da versao 3.6.4 o plugin valida os parametros obrigatorios do mojo
+                ANTES de consultar o skip. Como mainClass e obrigatorio, o comando morria na
+                validacao, no agregador, sem nunca chegar ao codigo que o desligaria:
+
+                  [ERROR] ... on project plataforma-eventos: The parameters 'mainClass' for
+                          goal org.codehaus.mojo:exec-maven-plugin:3.6.4:java are missing
+
+                O mainClass abaixo NUNCA e executado, porque o skip o impede. Ele existe so
+                para a validacao passar. `api` e `desktop` sobrescrevem os dois.
+                ComandoDeExecucaoTest exige as duas linhas juntas.
+            -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>${execplugin.version}</version>
+                <configuration>
+                    <skip>true</skip>
+                    <mainClass>br.ueg.eventos.api.Servidor</mainClass>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

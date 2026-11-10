@@ -1,0 +1,250 @@
+@startuml
+' Diagrama de classes do pacote programacao (parte do Israell).
+' Substitui a classe "Atividade" do diagrama 003 da equipe, que acumulava
+' vagas, presenca e QR Code.
+'
+' Para gerar a imagem:
+'   java -jar plantuml.jar "03-diagrama-programacao.puml"
+'   ou https://www.plantuml.com/plantuml
+
+title Atividade, programacao e agenda — RF-05 a RF-09 e RF-16 a RF-18
+
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam nodesep 30
+skinparam ranksep 45
+
+' ====================================================================
+' TIPOS COMPARTILHADOS
+' ====================================================================
+
+package "dominio.comum (compartilhado)" <<Frame>> {
+  class IdAtividade <<valor>> {
+    - valor: UUID
+  }
+  class IdEvento <<valor>> {
+    - valor: UUID
+  }
+  class IdUsuario <<valor>> {
+    - valor: UUID
+  }
+  class ValorInvalido <<excecao>> {
+  }
+  class ErroDeDominio <<excecao>> {
+  }
+  ErroDeDominio <|-- ValorInvalido
+}
+
+' ====================================================================
+' OBJETOS DE VALOR
+' ====================================================================
+
+package "dominio.programacao (Israell)" <<Frame>> {
+
+  class TipoDeAtividade <<valor>> {
+    - nome: String
+  }
+
+  note bottom of TipoDeAtividade
+    Tipo configuravel por texto, nao enum
+    fechado: a equipe cria um tipo novo sem
+    recompilar nada (RF-05).
+  end note
+
+  class Trilha <<valor>> {
+    - nome: String
+  }
+
+  class Categoria <<valor>> {
+    - nome: String
+  }
+
+  class Local <<valor>> {
+    - nome: String
+  }
+
+  class HorarioDaAtividade <<valor>> {
+    - inicio: ZonedDateTime
+    - fim: ZonedDateTime
+    --
+    + sobrepoe(outro: HorarioDaAtividade): boolean
+    + fuso(): ZoneId
+  }
+
+  enum PapelNaAtividade {
+    PALESTRANTE
+    APRESENTADOR
+    RESPONSAVEL
+  }
+
+  class VinculoDePessoa <<valor>> {
+    - pessoaId: IdUsuario
+    - papel: PapelNaAtividade
+  }
+
+  note bottom of VinculoDePessoa
+    Nao possui fotografia: pessoa sem foto
+    continua valida (RN-02).
+  end note
+
+  ' ==================================================================
+  ' AGREGADO
+  ' ==================================================================
+
+  class Atividade <<raiz>> {
+    - id: IdAtividade
+    - eventoId: IdEvento
+    - titulo: String
+    - tipo: TipoDeAtividade
+    - horario: HorarioDaAtividade
+    - local: Local
+    - trilha: Trilha
+    - categoria: Categoria
+    --
+    + vincular(vinculo: VinculoDePessoa): void
+    + vinculos(): List<VinculoDePessoa>
+    + conflitaCom(outra: Atividade): boolean
+    + categoria(): Optional<Categoria>
+  }
+
+  ' ==================================================================
+  ' POLITICA UNICA DE CONFLITO
+  ' ==================================================================
+
+  enum PoliticaDeConflito {
+    BLOQUEAR
+    ALERTAR
+    --
+    + {abstract} validar(candidatas: List<Atividade>, nova: Atividade): List<Atividade>
+  }
+
+  note right of PoliticaDeConflito
+    Politica unica (RN-07). O criterio e sempre
+    sobreposicao de horario; quem chama escolhe
+    as candidatas:
+    Programacao -> atividades do mesmo local
+    AgendaPessoal -> itens do participante
+    ALERTAR devolve os conflitos detectados.
+  end note
+
+  class ConflitoDeHorario <<excecao>> {
+  }
+
+  ' ==================================================================
+  ' CONSULTA E AGENDA
+  ' ==================================================================
+
+  class FiltroDeProgramacao <<valor>> {
+    - data: LocalDate
+    - trilha: Trilha
+    - tipo: TipoDeAtividade
+    - local: Local
+    - categoria: Categoria
+    --
+    + aceita(atividade: Atividade): boolean
+    - criterios(): List<Predicate<Atividade>>
+  }
+
+  note bottom of FiltroDeProgramacao
+    Cinco criterios combinaveis (RF-09).
+    Campo nulo nao restringe. Predicados
+    compostos, sem cadeia de if por tipo.
+  end note
+
+  class Programacao {
+    - politica: PoliticaDeConflito
+    - atividades: List<Atividade>
+    --
+    + adicionar(atividade: Atividade): List<Atividade>
+    + consultar(filtro: FiltroDeProgramacao): List<Atividade>
+    - noMesmoLocal(nova: Atividade): List<Atividade>
+  }
+
+  class AgendaPessoal {
+    - politica: PoliticaDeConflito
+    - itens: List<Atividade>
+    --
+    + adicionar(atividade: Atividade): List<Atividade>
+    + itens(): List<Atividade>
+    - jaSelecionada(atividade: Atividade): boolean
+  }
+
+  note bottom of AgendaPessoal
+    Sem duplicidade (RF-16), cronologica e
+    imutavel (RF-17). Sob BLOQUEAR, a recusa
+    deixa a agenda inalterada (RF-18).
+  end note
+
+  ' ==================================================================
+  ' CONTRATO PUBLICADO
+  ' ==================================================================
+
+  interface AtividadeAvaliavel <<porta>> {
+    + id(): IdAtividade
+    + titulo(): String
+    + estaInscrito(participanteId: IdUsuario): boolean
+    + temPresencaValidada(participanteId: IdUsuario): boolean
+  }
+
+  note right of AtividadeAvaliavel
+    Eu publico o contrato; a avaliacao do Igor
+    depende dele. Atividade NAO o implementa:
+    inscricao e presenca sao da Rebeca. Quem
+    implementa e um adaptador que compoe os
+    tres dominios (ROO-07, ROO-08).
+  end note
+
+  ' ==================================================================
+  ' RELACOES
+  ' ==================================================================
+
+  Atividade "1" *-- "1" TipoDeAtividade
+  Atividade "1" *-- "1" HorarioDaAtividade
+  Atividade "1" *-- "1" Local
+  Atividade "1" *-- "1" Trilha
+  Atividade "1" *-- "0..1" Categoria
+  Atividade "1" *-- "0..*" VinculoDePessoa
+  Atividade "1" o-- "1" IdAtividade
+  Atividade "1" o-- "1" IdEvento
+  VinculoDePessoa "1" --> "1" PapelNaAtividade
+  VinculoDePessoa "1" o-- "1" IdUsuario
+
+  Programacao "1" o-- "0..*" Atividade
+  Programacao "1" --> "1" PoliticaDeConflito
+  Programacao ..> FiltroDeProgramacao : consultar() >
+
+  AgendaPessoal "1" o-- "0..*" Atividade
+  AgendaPessoal "1" --> "1" PoliticaDeConflito
+
+  FiltroDeProgramacao ..> Atividade : aceita() >
+  PoliticaDeConflito ..> ConflitoDeHorario : <<throws>>
+  ErroDeDominio <|-- ConflitoDeHorario
+
+  TipoDeAtividade ..> ValorInvalido : <<throws>>
+  HorarioDaAtividade ..> ValorInvalido : <<throws>>
+  Atividade ..> ValorInvalido : <<throws>>
+}
+
+' ====================================================================
+' CONSUMIDOR DO CONTRATO
+' ====================================================================
+
+package "dominio.avaliacao (Igor)" <<Frame>> {
+  class Questionario <<raiz>> {
+    + verificarElegibilidade(participante: IdUsuario, momento: LocalDateTime)
+  }
+}
+
+Questionario "1" o-- "1" AtividadeAvaliavel : depende de >
+
+legend right
+  <b>Fronteira do pacote</b>
+  Publico: AtividadeAvaliavel,
+  Programacao.consultar e AgendaPessoal.
+
+  Nao entra aqui: vagas, inscricao,
+  frequencia, QR Code e avaliacao.
+endlegend
+
+@enduml

@@ -1,0 +1,108 @@
+@startuml
+' =====================================================================
+'  009 - Diagrama Arquitetural
+'  Entregável exigido pelo item 11.1.3 do PDF de requisitos.
+'
+'  Compilar:
+'    java -DPLANTUML_LIMIT_SIZE=32768 -jar plantuml.jar "009 - Diagrama Arquitetural (Codigo).puml"
+'
+'  O QUE ESTE DIAGRAMA MOSTRA, E O QUE O 003 MOSTRA
+'
+'    O `003 - Diagrama de Classes` mostra as CLASSES do domínio: agregados, objetos de
+'    valor, políticas. Este mostra os MÓDULOS e a direção das setas entre eles - que é
+'    o que o item 8.1 e o ROO-09 cobram, e que não aparece num diagrama de classes.
+'
+'  A REGRA QUE O DIAGRAMA TORNA VISÍVEL
+'
+'    Toda seta aponta para DENTRO. `dominio` não tem seta saindo. É isso, e só isso,
+'    que faz a arquitetura ser hexagonal: se existisse uma seta de `dominio` para
+'    `infraestrutura`, trocar de banco passaria a exigir mexer em regra de negócio.
+' =====================================================================
+
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 13
+skinparam ArrowColor #44546A
+skinparam packageStyle rectangle
+
+skinparam rectangle {
+  BorderColor #44546A
+  BackgroundColor #FFFFFF
+  FontColor #1B1F23
+}
+
+title Plataforma de Gestão de Eventos — arquitetura em módulos Maven
+
+' ---------------------------------------------------------------- entrada
+package "Adaptadores de entrada" as entrada #F6F8FA {
+  rectangle "**site**\n\nHTML, CSS e JS puros (D-04)\nparticipante: RF-01 a RF-03, RF-09 a RF-12,\nRF-15 a RF-17, RF-21, RF-26, RF-27\ngestão (E-21): RF-04 a RF-08, RF-13, RF-19,\nRF-20, RF-22 a RF-25, RF-28 a RF-31\n\n//não depende de nenhum módulo Java//" as site
+  rectangle "**desktop**\n\nSwing (D-01)\nFluxos do organizador\n\n//cliente HTTP — decisão E-09//" as desktop
+  rectangle "**api**\n\nJavalin + sessão (D-02)\n35 endpoints REST\n\n//composition root//" as api
+}
+
+' ---------------------------------------------------------------- dentro
+package "Núcleo" as nucleo #FFFFFF {
+  rectangle "**aplicacao**\n\nporta/ — 8 repositórios + 3 serviços (13 arquivos)\ncasodeuso/ — orquestração de RF-01 a RF-31\nerro/ — vocabulário traduzido em HTTP\n\n//só depende de dominio//" as aplicacao
+  rectangle "**dominio**\n\n7 pacotes, 94 classes\nagregados, objetos de valor, políticas\n\n//Java puro: nenhuma seta sai daqui//" as dominio #EAF2FF
+}
+
+' ---------------------------------------------------------------- saida
+package "Adaptadores de saída" as saida #F6F8FA {
+  rectangle "**infraestrutura**\n\npersistencia/ — 8 adaptadores JDBC + base\nseguranca/ — PBKDF2 (E-08) e token (D-05)\n\n//implementa as portas//" as infraestrutura
+}
+
+database "MariaDB 12.2\n15 tabelas (D-03)" as banco
+
+' ---------------------------------------------------------------- setas
+site      -[#0B5FFF,thickness=2]-> api          : HTTP/JSON
+desktop   -[#0B5FFF,thickness=2]-> api          : HTTP/JSON\n(RNF-02: **a mesma** API)
+
+api            --> aplicacao      : chama casos de uso
+api            --> infraestrutura : monta o grafo
+infraestrutura --> aplicacao      : **implementa** as portas
+aplicacao      --> dominio        : usa agregados
+
+infraestrutura --> banco : JDBC
+
+note right of dominio
+  **Nenhuma dependência de saída.**
+
+  Sem framework, sem JDBC, sem HTTP.
+  Verificado por `grep` e pelo grafo
+  do Maven: remover `infraestrutura`
+  do reactor não quebra a compilação
+  de `dominio` nem de `aplicacao`.
+
+  É a evidência de **ROO-09**.
+end note
+
+note bottom of infraestrutura
+  A seta aponta **para cima**: quem
+  define o contrato é `aplicacao`;
+  `infraestrutura` obedece.
+
+  Essa inversão é o **ROO-08**, e é o
+  que permite aos testes de caso de uso
+  rodarem em memória, sem banco.
+end note
+
+note left of site
+  O módulo `site` **não** tem o domínio
+  no classpath — há teste que verifica.
+
+  Item 8.1.5: o site é cliente da API
+  compartilhada, e não acessa banco.
+end note
+
+legend bottom
+  |= Camada |= Módulo |= Depende de |
+  | Entrada | site | (nada — só HTTP) |
+  | Entrada | desktop | jackson (E-09) |
+  | Entrada | api | aplicacao, infraestrutura, javalin |
+  | Núcleo | aplicacao | dominio |
+  | Núcleo | dominio | **nada** |
+  | Saída | infraestrutura | aplicacao, driver MariaDB |
+endlegend
+
+@enduml
