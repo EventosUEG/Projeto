@@ -10,6 +10,11 @@ services:
   banco:
     image: mariadb:11
     restart: unless-stopped
+    # Memoria contida: a VM de producao tem 1 GB (Azure B2pts v2) + swap.
+    command:
+      - --innodb-buffer-pool-size=64M
+      - --performance-schema=OFF
+      - --max-connections=50
     environment:
       MARIADB_ROOT_PASSWORD: ${BANCO_SENHA_ROOT:?defina BANCO_SENHA_ROOT no .env}
       MARIADB_DATABASE: plataforma_eventos
@@ -37,6 +42,7 @@ services:
       BANCO_USUARIO: eventos
       BANCO_SENHA: ${BANCO_SENHA}
       API_PORTA: "7070"
+      JAVA_TOOL_OPTIONS: "-Xmx256m -XX:+UseSerialGC"
     depends_on:
       banco:
         condition: service_healthy
