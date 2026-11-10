@@ -1,9 +1,11 @@
-# Deploy na Oracle Cloud (Always Free)
+# Deploy — Azure for Students
 
-Uma VM grátis roda três containers:
+**No ar:** <https://20-220-15-244.sslip.io> · API em `https://20-220-15-244.sslip.io/api/...`
+
+Uma VM roda três containers:
 
 ```
-Internet ──443/80──> site (Caddy, HTTPS)
+Internet ──443/80──> site (Caddy, HTTPS automático)
                       ├── /api/*  ──> api (Java, porta 7070, só rede interna)
                       │                 └──> banco (MariaDB 11, porta 3306, só rede interna)
                       └── resto   ──> páginas do site
@@ -11,92 +13,49 @@ Internet ──443/80──> site (Caddy, HTTPS)
 
 O desktop e o site falam **só com o Caddy**. O banco nunca fica exposto.
 
----
+## Onde está
 
-## 1. Criar a conta
-1. Acesse <https://signup.oracle.com>. Escolha a região **Brazil East (São Paulo)**, que não pode ser mudada depois.
-2. O cartão serve só para verificação. Sem fazer upgrade, nada é cobrado.
+| Item | Valor |
+|---|---|
+| Assinatura | **Azure for Students** (crédito de US$ 100, sem cartão) |
+| Grupo de recursos / VM | `eventos` / `eventos` |
+| Região | Canada Central (a política da assinatura só libera brazilsouth, canadacentral, francecentral, southafricanorth e spaincentral) |
+| Tamanho | `Standard_B2pts_v2`: ARM, 2 vCPU, 1 GB + 2 GB de swap, ~US$ 13/mês com disco e IP |
+| Sistema | Ubuntu 24.04 ARM64, usuário `azureuser` |
+| IP público | `20.220.15.244` (estático) |
+| Pasta do projeto na VM | `~/projeto` (senhas em `~/projeto/deploy/.env`, geradas na VM) |
 
-## 2. Criar a VM
-Menu **Compute → Instances → Create instance**:
-- **Image:** Canonical Ubuntu 24.04
-- **Shape:** *Change shape* → **Ampere** → `VM.Standard.A1.Flex`, 2 OCPU e 12 GB (dentro do grátis)
-  - Se aparecer *"Out of capacity"*, tente outro *Availability Domain* ou tente mais tarde.
-- **Networking:** deixe criar a VCN nova, com **"Assign a public IPv4 address"** marcado.
-- **SSH keys:** *Generate a key pair* e **baixe a chave privada** (`.key`).
-
-Anote o **IP público** da instância.
-
-## 3. Abrir as portas 80 e 443
-**No painel:** Instância → *Subnet* → *Security List* (Default) → **Add Ingress Rules**:
-
-| Source CIDR | Protocol | Destination port |
-|---|---|---|
-| `0.0.0.0/0` | TCP | `80` |
-| `0.0.0.0/0` | TCP | `443` |
-
-**Na VM:** o Ubuntu da Oracle também tem firewall próprio. Isso é feito no passo 4.
-
-## 4. Preparar a VM
-No PowerShell do seu PC:
+Acesso SSH, a partir do PC que tem a chave:
 ```powershell
-ssh -i C:\caminho\da\chave.key ubuntu@IP_DA_VM
-```
-Já dentro da VM:
-```bash
-# firewall interno da imagem Oracle
-sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
-sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
-sudo netfilter-persistent save
-
-# Docker
-curl -fsSL https://get.docker.com | sudo sh
-sudo usermod -aG docker ubuntu
-exit   # saia e entre de novo pelo ssh para o grupo docker valer
+ssh -i $env:USERPROFILE\.ssh\oracle_eventos azureuser@20.220.15.244
 ```
 
-## 5. Subir o projeto
-```bash
-git clone URL_DO_REPOSITORIO_DA_EQUIPE projeto
-cd projeto/deploy
-cp .env.exemplo .env
-nano .env
-```
-No `.env`:
-- `DOMINIO`: o IP com **hifens** + `.sslip.io`. Exemplo: o IP `129.146.10.20` vira `129-146-10-20.sslip.io`. Isso dá um endereço com HTTPS de graça, sem comprar domínio.
-- `BANCO_SENHA` e `BANCO_SENHA_ROOT`: senhas fortes.
-
-```bash
-docker compose up -d --build
-docker compose logs -f        # Ctrl+C para sair
-```
-O primeiro build leva alguns minutos, por causa do download das dependências Maven. Na primeira subida o banco roda `schema.sql` e `dados-demonstracao.sql` sozinho.
-
-Para testar, abra `https://129-146-10-20.sslip.io` no navegador. Para ver a API: `.../api/eventos`.
-
-## 6. Usar no desktop
-Em qualquer PC da equipe:
+## Usar no desktop
 ```powershell
-$env:API_BASE = "https://129-146-10-20.sslip.io"
+$env:API_BASE = "https://20-220-15-244.sslip.io"
 mvn -pl desktop exec:java
 ```
 
----
+## Atualizar o servidor depois de um merge na `main`
+A organização bloqueia *deploy keys*, então a VM não clona do GitHub. O código vai do PC por SSH. No PC, na raiz do projeto, com a `main` atualizada:
+```bash
+git archive --format=tar HEAD | ssh -i ~/.ssh/oracle_eventos azureuser@20.220.15.244 "tar -x -C ~/projeto"
+ssh -i ~/.ssh/oracle_eventos azureuser@20.220.15.244 "cd ~/projeto/deploy && sudo docker compose up -d --build"
+```
+O `.env` da VM não é tocado: ele não está no Git.
 
-## Dia a dia
+## Dia a dia (dentro de `~/projeto/deploy` na VM)
 
-| Tarefa | Comando (dentro de `deploy/` na VM) |
+| Tarefa | Comando |
 |---|---|
-| Atualizar após `git pull` | `git pull && docker compose up -d --build` |
-| Ver logs da API | `docker compose logs -f api` |
-| Parar tudo | `docker compose down` (os dados **ficam**) |
-| Zerar o banco e recarregar a demonstração | `docker compose down -v && docker compose up -d` ⚠️ **apaga todos os dados** |
-| Backup do banco | `docker compose exec banco sh -c 'mariadb-dump -uroot -p"$MARIADB_ROOT_PASSWORD" plataforma_eventos' > backup.sql` |
+| Logs da API | `sudo docker compose logs -f api` |
+| Parar tudo (os dados **ficam**) | `sudo docker compose down` |
+| Zerar o banco e recarregar a demonstração ⚠️ **apaga todos os dados** | `sudo docker compose down -v && sudo docker compose up -d` |
+| Backup do banco | `sudo docker compose exec banco sh -c 'mariadb-dump -uroot -p"$MARIADB_ROOT_PASSWORD" plataforma_eventos' > backup.sql` |
 
-**Ver o banco pelo DBeaver ou HeidiSQL:** a porta 3306 não é publicada de propósito. Para isso, adicione temporariamente `ports: ["127.0.0.1:3306:3306"]` ao serviço `banco` e use túnel SSH:
-`ssh -i chave.key -L 3306:localhost:3306 ubuntu@IP_DA_VM`.
+**Economizar crédito:** no portal, use **Parar** na VM. "Desligar" pelo sistema continua cobrando. O IP é estático e não muda.
 
 **Observações**
-- Mudanças em `schema.sql` **não** são reaplicadas automaticamente. Os scripts só rodam com o volume vazio. Para aplicar, rode o SQL à mão ou zere o banco.
-- O `.env` está no `.gitignore`. Nunca suba as senhas para o repositório.
-- A Oracle pode recuperar VMs Always Free que ficam ociosas por 7 dias (CPU muito baixa). Se a conta for convertida para *Pay As You Go*, isso não acontece, e o que está no limite grátis continua sem custo.
+- Mudanças em `schema.sql` **não** são reaplicadas automaticamente. Os scripts só rodam com o volume do banco vazio.
+- A memória é limitada no `docker-compose.yml` (buffer do InnoDB em 64 MB e `-Xmx256m` na API) porque a VM tem 1 GB. Para mais folga, redimensione para `Standard_B2pls_v2` (4 GB, ~US$ 27/mês) e retire esses limites.
+- Testar localmente: `cp .env.exemplo .env` (deixe `DOMINIO=:80`) e `docker compose up -d --build`, depois abra <http://localhost>.
